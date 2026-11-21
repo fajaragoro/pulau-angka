@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Profile } from '../core/types';
 import { factLabel } from '../core/facts';
-import { DAYS, TOTAL_DAYS, dayDef } from '../core/curriculum';
+import { TOTAL_DAYS, dayDef } from '../core/program';
 import { getFact } from '../core/mastery';
+import { progOf } from '../core/programs';
 import { dayJurus, islandName } from '../core/session';
 import { formatTanggal } from '../core/util';
 import { Creature, Header } from './parts';
@@ -158,9 +159,41 @@ function Critter({ x, y, c }: { x: number; y: number; c: string }) {
   );
 }
 
-function IslandDecor({ id, side, top, bot }: { id: number; side: (day: number) => number; top: number; bot: number }) {
+/** Jembatan kayu kecil (Pulau Jembatan Sepuluh). */
+function Bridge({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`} {...ink}>
+      <path d="M-30 0 Q0 -22 30 0" fill="none" stroke="#8B5A3C" strokeWidth="8" />
+      <path d="M-30 0 Q0 -22 30 0" fill="none" strokeWidth="2" />
+      {[-20, -10, 0, 10, 20].map((dx) => (
+        <path key={dx} d={`M${dx} ${-15 + Math.abs(dx) * 0.55} V${-30 + Math.abs(dx) * 0.55}`} fill="none" />
+      ))}
+      <path d="M-24 -18 Q0 -38 24 -18" fill="none" />
+    </g>
+  );
+}
+
+function IslandDecor({ id, side, top, bot, tambah }: { id: number; side: (day: number) => number; top: number; bot: number; tambah?: boolean }) {
   const y = (t: number) => bot + (top - bot) * t;
   const far = (day: number, t: number, off = 0) => ({ x: side(day) + off, y: y(t) });
+  if (tambah && id === 2)
+    return (
+      <>
+        <Palm {...far(9, 0.22, -14)} />
+        <Palm {...far(9, 0.22, 14)} />
+        <Tree {...far(12, 0.7, -16)} />
+        <Tree {...far(12, 0.7, 16)} />
+        <Shell {...far(10, 0.48)} />
+      </>
+    );
+  if (tambah && id === 3)
+    return (
+      <>
+        <Bridge {...far(16, 0.3)} />
+        <Tree {...far(19, 0.74)} c="#58B56B" />
+        <Star {...far(18, 0.56, 6)} c="#FF6B4A" r={-12} />
+      </>
+    );
   switch (id) {
     case 1:
       return (
@@ -211,6 +244,8 @@ function IslandDecor({ id, side, top, bot }: { id: number; side: (day: number) =
  * untuk mengulang pelajarannya.
  */
 export function JourneyMap({ p, onDay, onToday }: { p: Profile; onDay: (day: number) => void; onToday: () => void }) {
+  const P = progOf(p);
+  const DAYS = P.days;
   const cur = Math.min(p.progress.day, TOTAL_DAYS + 1);
   const pid = useId().replace(/:/g, '');
   const box = useRef<HTMLDivElement>(null);
@@ -258,7 +293,7 @@ export function JourneyMap({ p, onDay, onToday }: { p: Profile; onDay: (day: num
                 <ellipse key={'f' + i} {...l} fill="#FFE3A3" />
               ))}
               {isl.id !== 1 && isl.id !== 5 && <ellipse cx={W / 2} cy={cy} rx="96" ry={ry * 0.62} fill={isl.id === 4 ? '#E9D6F7' : '#BFE8A6'} opacity="0.7" />}
-              <IslandDecor id={isl.id} side={(day) => (pos(day).x < W / 2 ? 292 : 68)} top={top} bot={bot} />
+              <IslandDecor id={isl.id} tambah={P.id === 'tambah'} side={(day) => (pos(day).x < W / 2 ? 292 : 68)} top={top} bot={bot} />
             </g>
           );
         })}
@@ -275,7 +310,7 @@ export function JourneyMap({ p, onDay, onToday }: { p: Profile; onDay: (day: num
 
         {ISLANDS.map((isl) => {
           const bot = pos(isl.from).y;
-          const label = `${isl.id < 5 ? `Pulau ${isl.id}: ` : ''}${islandName(isl.id)}`;
+          const label = `${isl.id < 5 ? `Pulau ${isl.id}: ` : ''}${islandName(isl.id, P)}`;
           const w = label.length * 7.4 + 22;
           return (
             <g key={isl.id} transform={`translate(${W / 2} ${bot + 40})`}>
@@ -334,10 +369,11 @@ const KIND_NOTE: Record<string, string> = {
 
 /** Mengulang pelajaran hari yang sudah dilewati: lihat lagi jurusnya dan fakta hari itu. */
 export function DayReview({ p, day, onBack }: { p: Profile; day: number; onBack: () => void }) {
-  const d = dayDef(day);
+  const P = progOf(p);
+  const d = dayDef(P, day);
   const hist = p.history.find((h) => h.day === day && h.label === d.title);
   const facts = d.newFacts ?? hist?.facts ?? [];
-  const jurus = dayJurus(day, facts);
+  const jurus = dayJurus(day, facts, P);
   const [playing, setPlaying] = useState(false);
 
   if (playing && jurus.length) {
@@ -353,7 +389,7 @@ export function DayReview({ p, day, onBack }: { p: Profile; day: number; onBack:
       <Header title={`Hari ke-${day}`} onBack={onBack} />
       <div className="card stack">
         <span className="badge sun" style={{ alignSelf: 'flex-start' }}>
-          {islandName(d.island)}
+          {islandName(d.island, P)}
         </span>
         <h2>{d.title}</h2>
         {hist && (

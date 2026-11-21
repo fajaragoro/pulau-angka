@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import type { Profile } from '../core/types';
-import { CORE_FACTS, factLabel } from '../core/facts';
+import { factLabel } from '../core/facts';
 import { getFact } from '../core/mastery';
-import { TOTAL_DAYS, coreIntroduced } from '../core/curriculum';
+import { TOTAL_DAYS, coreIntroduced } from '../core/program';
+import { progOf } from '../core/programs';
 import { MAX_SESSIONS_PER_DAY, STAGE_NAMES, type Summary, canPlayToday, counts, currentStreak, dailyDone, sessionsLeft, growthStage, mapColor, programDone } from '../core/progress';
 import { BONUS_PER_DAY, BONUS_TITLES, type BonusMode, type SessionAnswer, type SessionPlan, bonusLeft, bonusOpen, bonusPool, buildDailyPlan, islandName, kantinOpen, remedialLeft } from '../core/session';
 import { backupDue } from '../core/backup';
@@ -13,10 +14,11 @@ import { JourneyMap } from './Journey';
 import { useStore } from './store';
 
 export function CreatureShelf({ p }: { p: Profile }) {
-  const intro = new Set(coreIntroduced(p.progress.day - 1));
+  const P = progOf(p);
+  const intro = new Set(coreIntroduced(P, p.progress.day - 1));
   return (
     <div className="creatures">
-      {CORE_FACTS.map((f) => {
+      {P.core.map((f) => {
         const s = getFact(p, f);
         const gold = s.status === 'mastered';
         return (
@@ -44,11 +46,13 @@ interface HomeProps {
   onReplay: () => void;
   onKantin: () => void;
   onDay: (day: number) => void;
+  /** Lanjut ke Perkalian setelah Penjumlahan tamat */
+  onNextProgram?: () => void;
   onSwitch: () => void;
   onParent: () => void;
 }
 
-export function ProfileHome({ p, onPlay, onBonus, onReport, onCert, onReplay, onKantin, onDay, onSwitch, onParent }: HomeProps) {
+export function ProfileHome({ p, onPlay, onBonus, onReport, onCert, onReplay, onKantin, onDay, onNextProgram, onSwitch, onParent }: HomeProps) {
   const { account } = useStore();
   const today = todayStr();
   const pr = p.progress;
@@ -66,7 +70,9 @@ export function ProfileHome({ p, onPlay, onBonus, onReport, onCert, onReplay, on
           <Avatar shape={p.shape} color={p.color} stage={stage} size={68} />
           <div>
             <h2>Halo, {p.name}!</h2>
-            <span className="small">Makhlukmu: {STAGE_NAMES[stage]}</span>
+            <span className="small">
+              {progOf(p).name} · Makhlukmu: {STAGE_NAMES[stage]}
+            </span>
           </div>
         </div>
         <span className="badge sun" aria-label={`Streak ${streak} hari`}>
@@ -99,12 +105,17 @@ export function ProfileHome({ p, onPlay, onBonus, onReport, onCert, onReplay, on
             <button className="btn sun" onClick={onCert}>
               Lihat sertifikat
             </button>
+            {onNextProgram && (
+              <button className="btn white" onClick={onNextProgram}>
+                Lanjut ke petualangan Perkalian
+              </button>
+            )}
           </>
         ) : (
           <>
             <div className="row between">
               <span className="badge">{pr.pending ? `Ulangan Pulau ${pr.pending.island}` : `Hari ke-${pr.day} dari ${TOTAL_DAYS}`}</span>
-              <span className="small">{islandName(plan!.island)}</span>
+              <span className="small">{islandName(plan!.island, progOf(p))}</span>
             </div>
             <h2>{plan!.title}</h2>
             {!dailyDone(p, today) ? (
@@ -146,18 +157,23 @@ export function ProfileHome({ p, onPlay, onBonus, onReport, onCert, onReplay, on
         <div className="row between">
           <h3>Peta Pulau</h3>
           <span className="small">
-            <b>{c.fluent}</b>/55 lancar · <b>{c.mastered}</b> hafal
+            <b>{c.fluent}</b>/{c.total} lancar · <b>{c.mastered}</b> hafal
           </span>
         </div>
-        <MapGrid color={(f) => mapColor(p, f)} />
+        <MapGrid prog={progOf(p)} color={(f) => mapColor(p, f)} />
         <Legend />
+        {progOf(p).extra.length > 0 && c.extraSeen > 0 && (
+          <p className="small">
+            Pengurangan: <b>{c.extraFluent}</b> lancar dari {c.extraSeen} yang sudah dilatih.
+          </p>
+        )}
       </div>
 
       <div className="card stack">
         <div className="row between">
-          <h3>15 makhluk bandel</h3>
+          <h3>{c.coreTotal} makhluk bandel</h3>
           <span className="small">
-            <b>{c.coreMastered}</b>/15 emas
+            <b>{c.coreMastered}</b>/{c.coreTotal} emas
           </span>
         </div>
         <CreatureShelf p={p} />
@@ -218,10 +234,16 @@ export function DailySession({ p, replay, onFinish, onQuit }: { p: Profile; repl
         <div className="card stack">
           <span className="badge sun" style={{ alignSelf: 'flex-start' }}>
             {replay ? 'Remedial · ' : ''}
-            {plan.kind === 'remedial' || plan.kind === 'reexam' ? `Pulau ${plan.island}` : `Hari ke-${plan.day}`} · {islandName(plan.island)}
+            {plan.kind === 'remedial' || plan.kind === 'reexam' ? `Pulau ${plan.island}` : `Hari ke-${plan.day}`} · {islandName(plan.island, progOf(p))}
           </span>
           <h2>{plan.title}</h2>
-          <p>{replay ? 'Soal yang sama dengan sesi hari ini. Kesempatan memperbaiki hasilmu!' : KIND_INTRO[plan.kind]}</p>
+          <p>
+            {replay
+              ? 'Soal yang sama dengan sesi hari ini. Kesempatan memperbaiki hasilmu!'
+              : plan.phases.some((x) => x.type === 'quiz' && x.tag === 'baseline')
+                ? 'Jurusnya sudah kamu pelajari. Sekarang tes awal: jawab sebisamu, tidak apa-apa kalau belum tahu. Setelah itu latihan.'
+                : KIND_INTRO[plan.kind]}
+          </p>
           {test && <p className="small">Di bagian tes, tiap soal punya waktu 6 detik. Tidak tahu? Tekan Lewati. Tidak apa-apa salah.</p>}
           {plan.newFacts.length > 0 && (
             <div className="row" style={{ justifyContent: 'center' }}>
@@ -256,7 +278,7 @@ export function SummaryView({ p, s, onHome, onBonus, onCert, onReplay, onKantin,
           </div>
           <div className="tile">
             <b>{s.fluent}</b>
-            <span>lancar (≤ 3 detik)</span>
+            <span>lancar (≤ {progOf(p).fluentMs / 1000} detik)</span>
           </div>
           <div className="tile">
             {bonus ? (
@@ -301,7 +323,7 @@ export function SummaryView({ p, s, onHome, onBonus, onCert, onReplay, onKantin,
       </div>
       <div className="card stack">
         <h3>Peta Pulau sekarang</h3>
-        <MapGrid color={(f) => mapColor(p, f)} />
+        <MapGrid prog={progOf(p)} color={(f) => mapColor(p, f)} />
         <Legend />
       </div>
       {s.programCompleted && (

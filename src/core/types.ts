@@ -1,7 +1,13 @@
 import type { SessionPlan } from './session';
 
-/** Kunci fakta unik, selalu a ≤ b. Contoh: "7x8". a×b dan b×a berbagi status. */
+/**
+ * Kunci fakta unik. Perkalian: "7x8" (a ≤ b, a×b dan b×a berbagi status).
+ * Penjumlahan: "3+5" (a ≤ b). Pengurangan: "13-8" (selalu urut seperti ditanyakan).
+ */
 export type FactId = string;
+
+/** Program belajar: perkalian (kelas 3–6) atau penjumlahan & pengurangan (kelas 1–2). */
+export type ProgramId = 'kali' | 'tambah';
 
 export type Status = 'untested' | 'wrong' | 'slow' | 'fluent' | 'mastered';
 /** Nilai satu jawaban tunggal (dipakai untuk peta tes awal/akhir). */
@@ -74,13 +80,8 @@ export interface HistoryEntry {
   facts?: FactId[];
 }
 
-export interface Profile {
-  id: string;
-  name: string;
-  grade: number;
-  color: string;
-  shape: number;
-  createdAt: string;
+/** Semua data latihan satu profil untuk satu program. */
+export interface Track {
   facts: Record<FactId, FactState>;
   log: AnswerLog[];
   progress: Progress;
@@ -91,10 +92,31 @@ export interface Profile {
   remedial?: { date: string; count: number };
 }
 
+export interface ProfileMeta {
+  id: string;
+  name: string;
+  grade: number;
+  color: string;
+  shape: number;
+  createdAt: string;
+}
+
+/** Profil seperti yang disimpan: satu anak bisa punya progres di beberapa program. */
+export interface StoredProfile extends ProfileMeta {
+  /** Program yang sedang aktif */
+  program: ProgramId;
+  tracks: Partial<Record<ProgramId, Track>>;
+}
+
+/** Tampilan profil untuk program yang aktif (dipakai semua logika & layar). */
+export interface Profile extends ProfileMeta, Track {
+  program: ProgramId;
+}
+
 export interface Account {
-  v: 1;
+  v: 2;
   access: { code: string; at: string } | null;
-  profiles: Profile[];
+  profiles: StoredProfile[];
   settings: { sound: boolean };
   lastBackupAt: string | null;
   createdAt: string;

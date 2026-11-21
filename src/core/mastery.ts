@@ -1,7 +1,7 @@
 import type { FactId, FactState, Grade, Profile } from './types';
 import { addDays } from './util';
 
-/** "Lancar" = benar DAN latensi ≤ 3000 ms. */
+/** "Lancar" = benar DAN latensi ≤ 3000 ms (perkalian). Penjumlahan kelas 1–2 memakai 4000 ms. */
 export const FLUENT_MS = 3000;
 /** "Hafal" = lancar di 3 hari berbeda. */
 export const MASTER_DAYS = 3;
@@ -12,15 +12,15 @@ export function newFactState(): FactState {
   return { status: 'untested', box: 0, due: null, fluentDays: [], seen: 0, correct: 0, wrong: 0, sumMs: 0, nMs: 0, lastDate: null };
 }
 
-export function gradeAnswer(ok: boolean, ms: number | null): Grade {
+export function gradeAnswer(ok: boolean, ms: number | null, fluentMs = FLUENT_MS): Grade {
   if (!ok) return 'wrong';
-  return ms !== null && ms <= FLUENT_MS ? 'fluent' : 'slow';
+  return ms !== null && ms <= fluentMs ? 'fluent' : 'slow';
 }
 
 /** Terapkan satu jawaban ke status fakta. Fungsi murni. */
-export function applyAnswer(s: FactState, ok: boolean, ms: number | null, date: string): FactState {
+export function applyAnswer(s: FactState, ok: boolean, ms: number | null, date: string, fluentMs = FLUENT_MS): FactState {
   const n: FactState = { ...s, fluentDays: s.fluentDays.slice(), seen: s.seen + 1, lastDate: date };
-  const g = gradeAnswer(ok, ms);
+  const g = gradeAnswer(ok, ms, fluentMs);
   if (g === 'wrong') {
     n.wrong++;
     // Salah setelah hafal → turun ke "belajar" dan dijadwalkan ulang lebih cepat.

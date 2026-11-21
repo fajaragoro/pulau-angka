@@ -3,7 +3,7 @@ import { ALL_FACTS, CORE_FACTS, JURUS_FACTS, answerOf, familyFacts, fid } from '
 import { FLUENT_MS, applyAnswer, gradeAnswer, newFactState } from './mastery';
 import { DAYS, baselinePart, coreIntroduced, finalPart, learnedFacts, taughtMults } from './curriculum';
 import { BONUS_MS, PracticeQueue, SESSION_CAP_MS, TEST_TIMEOUT_MS, bonusLeft, bonusOpen, buildBonusPlan, buildDailyPlan, buildDemoPlan, dueFacts, examItems, type SessionAnswer, type SessionPlan } from './session';
-import { MAX_SESSIONS_PER_DAY, dailyDone, sessionsLeft, applySession, canPlayToday, counts, currentStreak, gradeAllowed, mapColor, newProfile } from './progress';
+import { toStored, MAX_SESSIONS_PER_DAY, dailyDone, sessionsLeft, applySession, canPlayToday, counts, currentStreak, gradeAllowed, mapColor, newProfile } from './progress';
 import { buildReport } from './report';
 import { accessValid, backupDue, checkCode, exportBackup, newAccount, parseBackup } from './backup';
 import { hintForFact, jurusForFact } from './jurus';
@@ -296,8 +296,8 @@ describe('progres 30 hari', () => {
     p = { ...p, facts: { '7x8': applyAnswer(newFactState(), true, 5000, D0), '6x6': applyAnswer(newFactState(), false, 100, D0), '1x7': applyAnswer(newFactState(), true, 100, D0) } };
     expect([mapColor(p, '7x8'), mapColor(p, '6x6'), mapColor(p, '1x7')]).toEqual(['yellow', 'red', 'green']);
   });
-  it('kelas 1–2 tidak boleh lanjut', () => {
-    expect([1, 2, 3, 4, 5, 6].map(gradeAllowed)).toEqual([false, false, true, true, true, true]);
+  it('semua kelas 1–6 bisa main', () => {
+    expect([1, 2, 3, 4, 5, 6].map(gradeAllowed)).toEqual([true, true, true, true, true, true]);
   });
 });
 
@@ -358,7 +358,7 @@ describe('rapor guru', () => {
 describe('cadangan & kode akses', () => {
   it('ekspor → impor mengembalikan data yang sama', () => {
     const acc = newAccount(D0);
-    acc.profiles.push(playDays(5).p);
+    acc.profiles.push(toStored(playDays(5).p));
     acc.access = { code: '3016', at: D0 };
     const back = parseBackup(exportBackup(acc, '2026-01-06T00:00:00Z'));
     expect(back).toEqual(acc);
@@ -372,7 +372,7 @@ describe('cadangan & kode akses', () => {
   it('pengingat cadangan tiap 7 hari setelah ada data', () => {
     const acc = newAccount(D0);
     expect(backupDue(acc, addDays(D0, 30))).toBe(false);
-    acc.profiles.push(playDays(1).p);
+    acc.profiles.push(toStored(playDays(1).p));
     expect(backupDue(acc, addDays(D0, 6))).toBe(false);
     expect(backupDue(acc, addDays(D0, 7))).toBe(true);
     acc.lastBackupAt = addDays(D0, 7);

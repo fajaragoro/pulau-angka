@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import type { Profile } from '../core/types';
+import type { ProgramId, StoredProfile } from '../core/types';
 import { MAX_PROFILES } from '../core/types';
 import { checkCode } from '../core/backup';
-import { AVATAR_COLORS, gradeAllowed, growthStage, newProfile, programDone } from '../core/progress';
+import { AVATAR_COLORS, growthStage, newProfile, programAllowed, programDone, toStored, toView } from '../core/progress';
+import { PROGRAMS, PROGRAM_IDS, defaultProgram } from '../core/programs';
 import { todayStr } from '../core/util';
 import { ACCESS } from '../config';
 import { requestPersist } from '../storage/db';
@@ -48,14 +49,19 @@ export function CodeEntry({ onOk, onBack }: { onOk: () => void; onBack: () => vo
   );
 }
 
-function ProfileForm({ profile, hint, onSave, onCancel, onDelete }: { profile: Profile | null; hint: DemoKid | null; onSave: (v: { name: string; grade: number; color: string; shape: number }) => void; onCancel: () => void; onDelete?: () => void }) {
+type FormValues = { name: string; grade: number; color: string; shape: number; program: ProgramId };
+
+function ProfileForm({ profile, hint, onSave, onCancel, onDelete }: { profile: StoredProfile | null; hint: DemoKid | null; onSave: (v: FormValues) => void; onCancel: () => void; onDelete?: () => void }) {
   const [name, setName] = useState(profile?.name ?? hint?.name ?? '');
   const [grade, setGrade] = useState<number | null>(profile?.grade ?? hint?.grade ?? null);
   const [color, setColor] = useState(profile?.color ?? AVATAR_COLORS[0]);
   const [shape, setShape] = useState(profile?.shape ?? 0);
+  const [program, setProgram] = useState<ProgramId | null>(profile?.program ?? null);
   const [confirm, setConfirm] = useState<'no' | 'gate' | 'ask'>('no');
-  const blocked = grade !== null && !gradeAllowed(grade);
-  const ready = name.trim().length > 0 && grade !== null && !blocked;
+  const tracks = profile?.tracks ?? {};
+  // Program mengikuti kelas sampai orang tua memilih sendiri.
+  const prog: ProgramId | null = grade === null ? null : program && programAllowed({ grade, tracks }, program) ? program : defaultProgram(grade);
+  const ready = name.trim().length > 0 && grade !== null && prog !== null;
   return (
     <div className="stack">
       <Header title={profile ? 'Ubah profil' : 'Profil baru'} onBack={onCancel} />
@@ -79,7 +85,25 @@ function ProfileForm({ profile, hint, onSave, onCancel, onDelete }: { profile: P
             ))}
           </div>
         </div>
-        {blocked && <div className="banner">Untuk kelas 1–2, kuatkan penjumlahan dulu ya. Program penjumlahan segera menyusul.</div>}
+        {grade !== null && (
+          <div>
+            <span className="lbl">Program</span>
+            <div className="stack" style={{ gap: 8 }}>
+              {PROGRAM_IDS.map((id) => {
+                const ok = programAllowed({ grade, tracks }, id);
+                const P = PROGRAMS[id];
+                return (
+                  <button key={id} className={'chip' + (prog === id ? ' on' : '')} style={{ justifyContent: 'flex-start', padding: '8px 12px', textAlign: 'left', fontSize: '1rem' }} disabled={!ok} aria-pressed={prog === id} onClick={() => setProgram(id)}>
+                    <span>
+                      {P.name} <span className="small" style={{ fontFamily: 'var(--body)' }}>· {id === 'tambah' ? 'tambah & kurang sampai 20 (kelas 1–2)' : 'perkalian 1–10 (kelas 3–6)'}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {grade <= 2 && <p className="small muted" style={{ marginTop: 6 }}>Perkalian terbuka setelah 30 hari Penjumlahan selesai.</p>}
+          </div>
+        )}
         <div>
           <span className="lbl">Warna</span>
           <div className="chips">
@@ -100,7 +124,7 @@ function ProfileForm({ profile, hint, onSave, onCancel, onDelete }: { profile: P
             ))}
           </div>
         </div>
-        <button className="btn" disabled={!ready} onClick={() => onSave({ name: name.trim(), grade: grade!, color, shape })}>
+        <button className="btn" disabled={!ready} onClick={() => onSave({ name: name.trim(), grade: grade!, color, shape, program: prog! })}>
           Simpan
         </button>
       </div>
@@ -144,7 +168,7 @@ export function Profiles({ hint, onPick, onParent }: { hint: DemoKid | null; onP
               ? { ...a, profiles: a.profiles.map((x) => (x.id === p.id ? { ...x, ...v } : x)) }
               : a.profiles.length >= MAX_PROFILES
                 ? a
-                : { ...a, profiles: [...a.profiles, newProfile(v.name, v.grade, v.color, v.shape, todayStr())] },
+                : { ...a, profiles: [...a.profiles, toStored(newProfile(v.name, v.grade, v.color, v.shape, todayStr(), v.program))] },
           );
           setEdit(null);
         }}
@@ -164,14 +188,14 @@ export function Profiles({ hint, onPick, onParent }: { hint: DemoKid | null; onP
     <div className="stack">
       <h1 className="center">Siapa yang main?</h1>
       {profiles.length === 0 && <p className="center">Kode akses diterima. Buat profil anak pertama (maksimal {MAX_PROFILES} profil).</p>}
-      {profiles.map((p) => (
+      {profiles.map((sp) => toView(sp)).map((p) => (
         <div key={p.id} className="card tight row">
           <button className="profile-card" style={{ background: 'none', border: 'none', padding: 0 }} onClick={() => onPick(p.id)}>
             <Avatar shape={p.shape} color={p.color} stage={growthStage(p)} size={64} />
             <span>
               <span style={{ fontFamily: 'var(--display)', fontSize: '1.4rem', display: 'block' }}>{p.name}</span>
               <span className="small">
-                Kelas {p.grade} · {programDone(p) ? 'Program selesai' : `Hari ke-${Math.min(p.progress.day, 30)} dari 30`}
+                Kelas {p.grade} · {PROGRAMS[p.program].name} · {programDone(p) ? 'selesai' : `Hari ke-${Math.min(p.progress.day, 30)}`}
               </span>
             </span>
           </button>

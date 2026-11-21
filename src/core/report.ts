@@ -1,8 +1,8 @@
 import type { FactId, Profile } from './types';
-import { ALL_FACTS, CORE_FACTS, familyFacts } from './facts';
 import { getFact, isFluentPlus, struggleScore } from './mastery';
 import { counts, programDone } from './progress';
-import { TOTAL_DAYS } from './curriculum';
+import { TOTAL_DAYS, learnedFacts } from './program';
+import { progOf } from './programs';
 import { addDays } from './util';
 
 export type Level = 'Sangat Baik' | 'Baik' | 'Cukup' | 'Perlu Bimbingan' | 'Belum Dinilai';
@@ -27,6 +27,13 @@ export interface Report {
   fluent: number;
   tested: number;
   core: number;
+  total: number;
+  coreTotal: number;
+  /** Nama program, mis. "Perkalian" */
+  program: string;
+  subject: string;
+  /** Batas detik untuk "lancar" */
+  fluentSec: number;
   needPractice: FactId[];
   avgMs: number | null;
   baselineFluent: number | null;
@@ -60,21 +67,18 @@ function note(name: string, lv: Level, materi: string): string {
 
 /** Susun data Rapor Guru dari profil. Fungsi murni. */
 export function buildReport(p: Profile, today: string): Report {
+  const P = progOf(p);
   const c = counts(p);
-  const groups: [string, FactId[]][] = [
-    ['perkalian dengan 1 dan 10', familyFacts([1, 10])],
-    ['perkalian dengan 2 dan 5', familyFacts([2, 5]).filter((f) => !familyFacts([1, 10]).includes(f))],
-    ['perkalian dengan 9', familyFacts([9]).filter((f) => !familyFacts([1, 10, 2, 5]).includes(f))],
-    ['perkalian 3, 4, 6, 7, dan 8 (fakta inti)', CORE_FACTS],
-  ];
-  const materi = groups.map(([title, facts]): MateriRow => {
+  const learned = new Set(learnedFacts(P, p.progress.day - 1));
+  const materi = P.materi.map(({ title, facts: all, learnedOnly }): MateriRow => {
+    const facts = learnedOnly ? all.filter((f) => learned.has(f) || getFact(p, f).seen > 0) : all;
     const fl = facts.filter((f) => isFluentPlus(getFact(p, f))).length;
     const tested = facts.filter((f) => getFact(p, f).seen > 0).length;
-    const lv = level(fl, facts.length, tested);
+    const lv = facts.length ? level(fl, facts.length, tested) : 'Belum Dinilai';
     return { title: title[0].toUpperCase() + title.slice(1), fluent: fl, total: facts.length, level: lv, note: note(p.name, lv, title) };
   });
 
-  const needPractice = ALL_FACTS.filter((f) => {
+  const needPractice = [...P.facts, ...P.extra].filter((f) => {
     const s = getFact(p, f).status;
     return s === 'wrong' || s === 'slow';
   }).sort((a, b) => struggleScore(getFact(p, b)) - struggleScore(getFact(p, a)));
@@ -94,14 +98,19 @@ export function buildReport(p: Profile, today: string): Report {
     isFinal: programDone(p),
     mastered: c.mastered,
     fluent: c.fluent,
-    tested: Object.values(p.facts).filter((s) => s.seen > 0).length,
+    tested: P.facts.filter((f) => getFact(p, f).seen > 0).length,
     core: c.core,
+    total: c.total,
+    coreTotal: c.coreTotal,
+    program: P.name,
+    subject: P.subject,
+    fluentSec: P.fluentMs / 1000,
     needPractice,
     avgMs,
     baselineFluent: base.length ? base.filter((g) => g === 'fluent').length : null,
     streak: p.progress.bestStreak,
     materi,
-    capaian: CAPAIAN,
+    capaian: P.capaian,
   };
 }
 
@@ -109,8 +118,8 @@ export function reportShareText(r: Report): string {
   return (
     `${r.isFinal ? 'Rapor Akhir' : 'Rapor Guru'} Pulau Angka — ${r.name} (kelas ${r.grade})\n` +
     `Hari ke-${r.day} dari ${r.totalDays}\n` +
-    `Lancar: ${r.fluent}/55 fakta perkalian, hafal: ${r.mastered}/55\n` +
-    `Fakta inti: ${r.core}/15` +
+    `Lancar: ${r.fluent}/${r.total} fakta ${r.program.toLowerCase()}, hafal: ${r.mastered}/${r.total}\n` +
+    `Fakta inti: ${r.core}/${r.coreTotal}` +
     (r.avgMs !== null ? `\nRata-rata waktu menjawab: ${(r.avgMs / 1000).toFixed(1)} detik` : '')
   );
 }

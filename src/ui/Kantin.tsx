@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Profile } from '../core/types';
-import { learnedFacts } from '../core/curriculum';
-import { KANTIN_MAX, type KantinIcon, LEVEL_NAMES, buildKantin, rupiah } from '../core/kantin';
+import { learnedFacts } from '../core/program';
+import { KANTIN_MAX, type KantinIcon, LEVEL_NAMES, rupiah } from '../core/kantin';
+import { progOf } from '../core/programs';
 import { Header, Keypad } from './parts';
 import { sfx, speak, stopSpeak } from './sound';
 
@@ -80,7 +81,8 @@ function Scene({ color }: { color: string }) {
 }
 
 export function Kantin({ p, onBack }: { p: Profile; onBack: () => void }) {
-  const qs = useMemo(() => buildKantin(p.name, learnedFacts(p.progress.day - 1)), [p.name, p.progress.day]);
+  const P = progOf(p);
+  const qs = useMemo(() => P.kantin(p.name, learnedFacts(P, p.progress.day - 1), Math.random), [P, p.name, p.progress.day]);
   const [i, setI] = useState(-1);
   const [input, setInput] = useState('');
   const [fb, setFb] = useState<null | boolean>(null);
@@ -100,7 +102,7 @@ export function Kantin({ p, onBack }: { p: Profile; onBack: () => void }) {
         <div className="card stack">
           <Scene color={p.color} />
           <p>
-            Bel istirahat berbunyi! {p.name} pergi ke kantin membawa uang jajan. Ada {KANTIN_MAX} soal cerita yang makin lama makin menantang: perkalian, pembagian, dan kembalian, pakai hafalan yang sudah kamu punya.
+            Bel istirahat berbunyi! {p.name} pergi ke kantin membawa uang jajan. Ada {KANTIN_MAX} soal cerita yang makin lama makin menantang: {P.id === 'tambah' ? 'menjumlah harga jajan, menghitung kembalian, dan "kurang berapa"' : 'perkalian, pembagian, dan kembalian'}, pakai hafalan yang sudah kamu punya.
           </p>
           <p className="small muted">Tidak diburu waktu. Baca pelan-pelan, hitung, lalu tekan Jawab.</p>
         </div>
@@ -121,7 +123,7 @@ export function Kantin({ p, onBack }: { p: Profile; onBack: () => void }) {
             {score}/{qs.length}
           </div>
           <p>soal cerita dijawab benar</p>
-          <p className="small">{score === qs.length ? 'Sempurna! Uang jajanmu aman di tanganmu.' : 'Hafalan perkalianmu sudah terpakai di kantin. Besok coba lagi ya!'}</p>
+          <p className="small">{score === qs.length ? 'Sempurna! Uang jajanmu aman di tanganmu.' : `Hafalan ${P.name.toLowerCase()}mu sudah terpakai di kantin. Besok coba lagi ya!`}</p>
         </div>
         <button className="btn" onClick={onBack}>
           Kembali ke beranda

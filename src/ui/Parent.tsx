@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Account, Profile } from '../core/types';
+import type { Account, Profile, ProgramId } from '../core/types';
 import { factLabel } from '../core/facts';
 import { exportBackup, parseBackup } from '../core/backup';
-import { counts, gradeColor, mapColor } from '../core/progress';
+import { counts, gradeColor, mapColor, toView } from '../core/progress';
+import { PROGRAMS, PROGRAM_IDS, progOf } from '../core/programs';
 import { buildReport, reportShareText } from '../core/report';
 import { formatTanggal, todayStr } from '../core/util';
 import { downloadBlob, renderCertificatePng, renderReportPng, shareImage } from './canvas';
@@ -14,11 +15,11 @@ export function Compare({ p }: { p: Profile }) {
     <div className="two">
       <div>
         <h4>Hari 0 (tes awal)</h4>
-        <MapGrid color={(f) => gradeColor(p.progress.baseline[f])} />
+        <MapGrid prog={progOf(p)} color={(f) => gradeColor(p.progress.baseline[f])} />
       </div>
       <div>
         <h4>Sekarang</h4>
-        <MapGrid color={(f) => mapColor(p, f)} />
+        <MapGrid prog={progOf(p)} color={(f) => mapColor(p, f)} />
       </div>
     </div>
   );
@@ -54,7 +55,7 @@ export function ReportView({ p, onBack }: { p: Profile; onBack: () => void }) {
       <div className="rapor stack">
         <div>
           <h2>{r.isFinal ? 'Rapor Akhir' : 'Rapor Guru'} — Pulau Angka</h2>
-          <p className="center small">Laporan Perkembangan Hafalan Perkalian 1–10</p>
+          <p className="center small">Laporan Perkembangan Hafalan {r.program === 'Perkalian' ? 'Perkalian 1–10' : 'Penjumlahan & Pengurangan sampai 20'}</p>
         </div>
         <table className="idt">
           <tbody>
@@ -83,15 +84,21 @@ export function ReportView({ p, onBack }: { p: Profile; onBack: () => void }) {
         </p>
         <div className="tiles" style={{ gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
           <div className="tile">
-            <b>{r.fluent}/55</b>
+            <b>
+              {r.fluent}/{r.total}
+            </b>
             <span>lancar</span>
           </div>
           <div className="tile">
-            <b>{r.mastered}/55</b>
+            <b>
+              {r.mastered}/{r.total}
+            </b>
             <span>hafal</span>
           </div>
           <div className="tile">
-            <b>{r.core}/15</b>
+            <b>
+              {r.core}/{r.coreTotal}
+            </b>
             <span>fakta inti</span>
           </div>
           <div className="tile">
@@ -136,7 +143,7 @@ export function ReportView({ p, onBack }: { p: Profile; onBack: () => void }) {
           <b>Fakta yang masih perlu latihan:</b>
           <p>{r.needPractice.length ? r.needPractice.map(factLabel).join(', ') : 'Tidak ada. Semua fakta yang sudah dites dijawab dengan lancar.'}</p>
         </div>
-        <p className="small muted">"Lancar" = dijawab benar dalam 3 detik. "Hafal" = lancar pada 3 hari berbeda. Laporan dibuat otomatis dari data latihan anak di aplikasi Pulau Angka.</p>
+        <p className="small muted">"Lancar" = dijawab benar dalam {r.fluentSec} detik. "Hafal" = lancar pada 3 hari berbeda. Laporan dibuat otomatis dari data latihan anak di aplikasi Pulau Angka.</p>
       </div>
       <div className="stack noprint">
         {msg && <div className="banner">{msg}</div>}
@@ -186,13 +193,17 @@ export function Certificate({ p, onBack, onReport }: { p: Profile; onBack: () =>
   );
 }
 
-export function ParentArea({ onBack, onReport, onPrivacy }: { onBack: () => void; onReport: (id: string) => void; onPrivacy: () => void }) {
+export function ParentArea({ onBack, onReport, onPrivacy }: { onBack: () => void; onReport: (id: string, program: ProgramId) => void; onPrivacy: () => void }) {
   const { account, update } = useStore();
   const [sel, setSel] = useState(account.profiles[0]?.id ?? '');
+  const [progSel, setProgSel] = useState<ProgramId | null>(null);
   const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null);
   const [pending, setPending] = useState<Account | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const p = account.profiles.find((x) => x.id === sel) ?? account.profiles[0];
+  const sp = account.profiles.find((x) => x.id === sel) ?? account.profiles[0];
+  const progs = sp ? PROGRAM_IDS.filter((id) => sp.tracks[id] || id === sp.program) : [];
+  const p = sp ? toView(sp, progSel && progs.includes(progSel) ? progSel : sp.program) : undefined;
+  const c = p ? counts(p) : null;
   const today = todayStr();
 
   const doExport = () => {
@@ -225,19 +236,29 @@ export function ParentArea({ onBack, onReport, onPrivacy }: { onBack: () => void
       {account.profiles.length > 1 && (
         <div className="row wrap">
           {account.profiles.map((x) => (
-            <button key={x.id} className={'chip' + (x.id === p?.id ? ' on' : '')} style={{ padding: '0 14px', fontSize: '1rem' }} onClick={() => setSel(x.id)}>
+            <button key={x.id} className={'chip' + (x.id === p?.id ? ' on' : '')} style={{ padding: '0 14px', fontSize: '1rem' }} onClick={() => { setSel(x.id); setProgSel(null); }}>
               {x.name}
             </button>
           ))}
         </div>
       )}
-      {p ? (
+      {p && c ? (
         <div className="card stack">
           <h3>
             {p.name} · kelas {p.grade}
           </h3>
+          {progs.length > 1 && (
+            <div className="row wrap">
+              {progs.map((id) => (
+                <button key={id} className={'chip' + (p.program === id ? ' on' : '')} style={{ padding: '0 14px', fontSize: '1rem' }} onClick={() => setProgSel(id)}>
+                  {PROGRAMS[id].name}
+                </button>
+              ))}
+            </div>
+          )}
           <p className="small">
-            Hari ke-{Math.min(p.progress.day - 1, 30)} dari 30 selesai · {counts(p).fluent}/55 lancar · {counts(p).mastered}/55 hafal · fakta inti {counts(p).core}/15
+            {PROGRAMS[p.program].name}: hari ke-{Math.min(p.progress.day - 1, 30)} dari 30 selesai · {c.fluent}/{c.total} lancar · {c.mastered}/{c.total} hafal · fakta inti {c.core}/{c.coreTotal}
+            {c.extraSeen > 0 && ` · pengurangan ${c.extraFluent} lancar dari ${c.extraSeen} yang sudah dilatih`}
           </p>
           <Compare p={p} />
           <Legend />
@@ -258,7 +279,7 @@ export function ParentArea({ onBack, onReport, onPrivacy }: { onBack: () => void
               </ul>
             </details>
           )}
-          <button className="btn sea" onClick={() => onReport(p.id)}>
+          <button className="btn sea" onClick={() => onReport(p.id, p.program)}>
             Buka Rapor Guru
           </button>
         </div>

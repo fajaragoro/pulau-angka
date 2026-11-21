@@ -1,31 +1,25 @@
+/** Kurikulum 30 hari program Perkalian (kelas 3–6). */
 import type { FactId } from './types';
-import { ALL_FACTS, CORE_FACTS, familyFacts } from './facts';
+import { ALL_FACTS, CORE_FACTS, familyFacts, parseFact } from './facts';
+import { type DayDef, TOTAL_DAYS } from './program';
 
-export const TOTAL_DAYS = 30;
+export { TOTAL_DAYS };
+export type { DayDef };
 
-export type DayKind = 'lesson' | 'review' | 'exam' | 'bandel' | 'final';
-
-export interface DayDef {
-  day: number;
-  island: number;
-  kind: DayKind;
-  title: string;
-  /** Bagian tes awal (0..2) atau tes akhir (0..1) */
-  part?: number;
-  /** Jurus keluarga (pengali yang "beres" lewat jurus ini) */
-  family?: number[];
-  jurus?: 'x10x1' | 'x2' | 'x5' | 'swap' | 'x9';
-  /** Fakta inti baru hari ini */
-  newFacts?: FactId[];
-}
-
-const L = (day: number, island: number, title: string, extra: Partial<DayDef> = {}): DayDef => ({ day, island, kind: 'lesson', title, ...extra });
+/** Hari jurus keluarga: fakta yang memuat pengali ini "beres" lewat jurus. */
+const L = (day: number, island: number, title: string, extra: Partial<DayDef> = {}): DayDef => ({ day, island, kind: 'lesson', title, ...(extra.family ? { teach: familyFacts(extra.family) } : {}), ...extra });
 
 export const DAYS: DayDef[] = [
   L(1, 1, 'Tes awal 1 + Jurus ×10 & ×1', { part: 0, family: [1, 10], jurus: 'x10x1' }),
   L(2, 1, 'Tes awal 2 + Jurus Kembar ×2', { part: 1, family: [2], jurus: 'x2' }),
   L(3, 1, 'Tes awal 3 + Jurus Setengah ×5', { part: 2, family: [5], jurus: 'x5' }),
-  L(4, 1, 'Jurus Bolak-balik', { jurus: 'swap' }),
+  L(4, 1, 'Jurus Bolak-balik', {
+    jurus: 'swap',
+    pool: familyFacts([1, 10, 2, 5]).filter((f) => {
+      const [a, b] = parseFact(f);
+      return a !== b;
+    }),
+  }),
   L(5, 1, 'Jurus Jari ×9', { family: [9], jurus: 'x9' }),
   { day: 6, island: 1, kind: 'review', title: 'Review campur' },
   { day: 7, island: 1, kind: 'exam', title: 'Ujian Pulau 1' },

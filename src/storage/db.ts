@@ -33,13 +33,13 @@ function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T
 }
 
 /** Muat akun dari IndexedDB (cadangan: localStorage bila IndexedDB tidak tersedia). */
-export async function loadAccount(): Promise<Account | null> {
+export async function loadAccount(): Promise<unknown> {
   try {
-    return ((await tx('readonly', (s) => s.get(KEY))) as Account | undefined) ?? null;
+    return (await tx('readonly', (s) => s.get(KEY))) ?? null;
   } catch {
     try {
       const raw = localStorage.getItem(LS_FALLBACK);
-      return raw ? (JSON.parse(raw) as Account) : null;
+      return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
     }

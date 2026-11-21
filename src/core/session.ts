@@ -1,8 +1,9 @@
-import type { FactId, Profile, Source } from './types';
-import { CORE_FACTS, JURUS_FACTS, familyFacts, parseFact } from './facts';
+import type { FactId, Profile, ProgramId, Source } from './types';
+import { parseFact } from './facts';
 import { getFact, isFluentPlus, struggleScore } from './mastery';
-import { EXAM_CORE, ISLAND_NAMES, baselinePart, coreIntroduced, dayDef, finalPart, learnedFacts } from './curriculum';
-import { type Jurus, jurus5678, jurusForFact, jurusSwap, jurusX10X1, jurusX2, jurusX5, jurusX9 } from './jurus';
+import { type Program, coreIntroduced, dayDef, islandNameOf, learnedFacts } from './program';
+import { KALI, progOf } from './programs';
+import type { Jurus } from './jurus';
 import { type Rng, shuffle } from './util';
 
 /** Sesi harian: hard cap 180 detik. */
@@ -36,6 +37,10 @@ export interface SessionPlan {
   bonusMode?: BonusMode;
   /** true = remedial: mengulang sesi hari ini, tidak membuka hari baru */
   replay?: boolean;
+  /** Program asal sesi (rencana lama tanpa ini = perkalian) */
+  program?: ProgramId;
+  /** Fakta yang ditampilkan dengan gambar bola (tahap gambar sebelum hanya angka) */
+  pictures?: FactId[];
 }
 
 export interface SessionAnswer {
@@ -114,7 +119,7 @@ const STATUS_RANK: Record<string, number> = { wrong: 0, slow: 1, untested: 2, fl
 /** Fakta jatuh tempo review untuk pemanasan (hanya dari fakta yang sudah dipelajari / sudah lancar). */
 export function dueFacts(p: Profile, today: string, max = 12): FactId[] {
   const done = p.progress.day - 1;
-  const learned = new Set(learnedFacts(done));
+  const learned = new Set(learnedFacts(progOf(p), done));
   const cands = Object.keys(p.facts).filter((f) => {
     const s = p.facts[f];
     return s.seen > 0 && (learned.has(f) || isFluentPlus(s));
@@ -147,7 +152,8 @@ export function knownPool(p: Profile, exclude: FactId[], rng: Rng): FactId[] {
   const fluent = Object.keys(p.facts).filter((f) => !ex.has(f) && isFluentPlus(p.facts[f]));
   let pool = shuffle(fluent, rng);
   if (pool.length < 6) {
-    const extra = shuffle([...learnedFacts(p.progress.day - 1), ...familyFacts([1])], rng).filter((f) => !ex.has(f) && !pool.includes(f));
+    const P = progOf(p);
+    const extra = shuffle([...learnedFacts(P, p.progress.day - 1), ...(P.days[0].teach ?? [])], rng).filter((f) => !ex.has(f) && !pool.includes(f));
     pool = [...pool, ...extra].slice(0, 6);
   }
   return pool.slice(0, 12);
@@ -159,28 +165,20 @@ export function bandelFacts(p: Profile, n: number, rng: Rng): FactId[] {
     .filter((f) => p.facts[f].seen > 0 && p.facts[f].status !== 'mastered')
     .sort((a, b) => struggleScore(p.facts[b]) - struggleScore(p.facts[a]));
   if (cands.length >= n) return cands.slice(0, n);
-  return [...cands, ...shuffle(CORE_FACTS, rng).filter((f) => !cands.includes(f))].slice(0, n);
+  return [...cands, ...shuffle(progOf(p).core, rng).filter((f) => !cands.includes(f))].slice(0, n);
 }
 
-function noAdjacentDup(items: FactId[], rng: Rng): FactId[] {
-  let best = items;
-  for (let i = 0; i < 30; i++) {
-    best = shuffle(items, rng);
-    if (best.every((f, j) => j === 0 || f !== best[j - 1])) break;
-  }
-  return best;
-}
-
-export function examItems(island: number, rng: Rng): FactId[] {
-  if (island === 1) return shuffle(JURUS_FACTS, rng).slice(0, 24);
-  if (island === 2) return noAdjacentDup([...EXAM_CORE[2], ...EXAM_CORE[2]], rng);
-  if (island === 3) return noAdjacentDup([...EXAM_CORE[3], ...EXAM_CORE[3], ...EXAM_CORE[2]], rng);
-  return shuffle([...CORE_FACTS, ...shuffle(JURUS_FACTS, rng).slice(0, 10)], rng);
+export function examItems(island: number, rng: Rng, P: Program = KALI): FactId[] {
+  return P.examItems(island, rng);
 }
 
 /* ---------- Penyusun sesi ---------- */
 
-const FAMILY_JURUS: Record<string, () => Jurus> = { x10x1: jurusX10X1, x2: () => jurusX2(), x5: () => jurusX5(), swap: jurusSwap, x9: () => jurusX9() };
+/** Tahap gambar: fakta tampil dengan bola sampai lancar di 2 hari berbeda (penjumlahan saja). */
+function pictureFacts(p: Profile, facts: FactId[]): FactId[] | undefined {
+  if (p.program !== 'tambah') return undefined;
+  return [...new Set(facts)].filter((f) => getFact(p, f).fluentDays.length < 2);
+}
 
 function warmup(p: Profile, today: string): Phase[] {
   const items = dueFacts(p, today);
@@ -191,8 +189,9 @@ function practice(p: Profile, news: FactId[], rng: Rng): Phase {
   return { type: 'practice', tag: 'practice', label: 'Latihan inti', newFacts: news, known: knownPool(p, news, rng) };
 }
 
-function examPlan(island: number, day: number, reexam: boolean, rng: Rng): SessionPlan {
+function examPlan(P: Program, island: number, day: number, reexam: boolean, rng: Rng): SessionPlan {
   return {
+    program: P.id,
     kind: reexam ? 'reexam' : 'exam',
     title: `${reexam ? 'Ujian Ulang' : 'Ujian'} Pulau ${island}`,
     day,
@@ -200,35 +199,37 @@ function examPlan(island: number, day: number, reexam: boolean, rng: Rng): Sessi
     capMs: SESSION_CAP_MS,
     source: 'ujian',
     newFacts: [],
-    phases: [{ type: 'quiz', tag: 'exam', label: `Ujian Pulau ${island}`, items: examItems(island, rng), budgetMs: null, test: true }],
+    phases: [{ type: 'quiz', tag: 'exam', label: `Ujian Pulau ${island}`, items: P.examItems(island, rng), budgetMs: null, test: true }],
   };
 }
 
 /** Susun sesi harian berikutnya untuk sebuah profil. Fungsi murni (rng disuntikkan). */
 export function buildDailyPlan(p: Profile, today: string, rng: Rng = Math.random): SessionPlan {
+  const P = progOf(p);
   const pr = p.progress;
   const done = pr.day - 1;
-  const base = { capMs: SESSION_CAP_MS, source: 'harian' as Source };
+  const base = { capMs: SESSION_CAP_MS, source: 'harian' as Source, program: P.id };
 
   if (pr.pending) {
     const { island, stage, failed } = pr.pending;
-    if (stage === 'reexam') return examPlan(island, pr.day, true, rng);
-    const news = failed.length ? failed.slice(0, 4) : pickWeak(p, island === 1 ? JURUS_FACTS : EXAM_CORE[island], 3, rng);
+    if (stage === 'reexam') return examPlan(P, island, pr.day, true, rng);
+    const news = failed.length ? failed.slice(0, 4) : pickWeak(p, P.examPool(island), 3, rng);
     return {
       ...base,
+      pictures: pictureFacts(p, news),
       kind: 'remedial',
       title: `Ulangan Khusus Pulau ${island}`,
       day: pr.day,
       island,
       newFacts: news,
-      phases: [{ type: 'jurus', label: 'Ingat jurusnya', jurus: news.slice(0, 2).map(jurusForFact) }, ...warmup(p, today), practice(p, news, rng)],
+      phases: [{ type: 'jurus', label: 'Ingat jurusnya', jurus: news.slice(0, 2).map(P.jurusForFact) }, ...warmup(p, today), practice(p, news, rng)],
     };
   }
 
-  const d = dayDef(pr.day);
+  const d = dayDef(P, pr.day);
   const head = { ...base, title: d.title, day: d.day, island: d.island };
 
-  if (d.kind === 'exam') return { ...examPlan(d.island, d.day, false, rng), title: d.title };
+  if (d.kind === 'exam') return { ...examPlan(P, d.island, d.day, false, rng), title: d.title };
 
   if (d.kind === 'final') {
     return {
@@ -236,13 +237,13 @@ export function buildDailyPlan(p: Profile, today: string, rng: Rng = Math.random
       kind: 'final',
       source: 'ujian',
       newFacts: [],
-      phases: [{ type: 'quiz', tag: 'final', label: d.title, items: shuffle(finalPart(d.part!), rng), budgetMs: null, test: true }],
+      phases: [{ type: 'quiz', tag: 'final', label: d.title, items: shuffle(P.finalPart(d.part!), rng), budgetMs: null, test: true }],
     };
   }
 
   if (d.kind === 'review') {
-    const news = pickWeak(p, learnedFacts(done), 4, rng);
-    return { ...head, kind: 'review', newFacts: [], phases: [...warmup(p, today), practice(p, news, rng)] };
+    const news = pickWeak(p, learnedFacts(P, done), 4, rng);
+    return { ...head, kind: 'review', newFacts: [], pictures: pictureFacts(p, news), phases: [...warmup(p, today), practice(p, news, rng)] };
   }
 
   if (d.kind === 'bandel') {
@@ -251,7 +252,8 @@ export function buildDailyPlan(p: Profile, today: string, rng: Rng = Math.random
       ...head,
       kind: 'bandel',
       newFacts: news,
-      phases: [{ type: 'jurus', label: 'Jurus untuk si bandel', jurus: news.map(jurusForFact) }, ...warmup(p, today), practice(p, news, rng)],
+      pictures: pictureFacts(p, news),
+      phases: [{ type: 'jurus', label: 'Jurus untuk si bandel', jurus: news.map(P.jurusForFact) }, ...warmup(p, today), practice(p, news, rng)],
     };
   }
 
@@ -260,32 +262,33 @@ export function buildDailyPlan(p: Profile, today: string, rng: Rng = Math.random
   let jurus: Jurus[];
   if (d.newFacts) {
     news = d.newFacts;
-    jurus = news.map(jurusForFact);
+    jurus = news.map(P.jurusForFact);
   } else {
-    jurus = [FAMILY_JURUS[d.jurus!]()];
-    const cands = d.family
-      ? familyFacts(d.family)
-      : learnedFacts(done).filter((f) => {
-          const [a, b] = parseFact(f);
-          return a !== b;
-        });
+    jurus = d.jurus ? [P.familyJurus[d.jurus]()] : [];
+    const cands =
+      d.pool ??
+      d.teach ??
+      learnedFacts(P, done).filter((f) => {
+        const [a, b] = parseFact(f);
+        return a !== b;
+      });
     news = pickWeak(p, cands, 4, rng);
   }
   const phases: Phase[] = [{ type: 'jurus', label: 'Jurus baru', jurus }];
   if (d.part !== undefined && d.day <= 3) {
-    phases.push({ type: 'quiz', tag: 'baseline', label: `Tes awal bagian ${d.part + 1}`, items: shuffle(baselinePart(d.part), rng), budgetMs: null, test: true });
+    phases.push({ type: 'quiz', tag: 'baseline', label: `Tes awal bagian ${d.part + 1}`, items: shuffle(P.baselinePart(d.part), rng), budgetMs: null, test: true });
   } else {
     phases.push(...warmup(p, today));
   }
   phases.push(practice(p, news, rng));
-  return { ...head, kind: 'lesson', newFacts: d.newFacts ?? [], phases };
+  return { ...head, kind: 'lesson', newFacts: d.newFacts ?? [], pictures: pictureFacts(p, news), phases };
 }
 
 /** Jurus yang diajarkan pada satu hari kurikulum (untuk mengulang pelajaran dari peta perjalanan). */
-export function dayJurus(day: number, facts: FactId[] = []): Jurus[] {
-  const d = dayDef(day);
-  if (d.jurus) return [FAMILY_JURUS[d.jurus]()];
-  return (d.newFacts ?? facts).map(jurusForFact);
+export function dayJurus(day: number, facts: FactId[] = [], P: Program = KALI): Jurus[] {
+  const d = dayDef(P, day);
+  if (d.jurus) return [P.familyJurus[d.jurus]()];
+  return (d.newFacts ?? facts).map(P.jurusForFact);
 }
 
 /* ---------- Remedial: ulangi soal hari ini ---------- */
@@ -309,9 +312,10 @@ export const kantinOpen = (p: Profile, today: string): boolean => p.progress.las
 /* ---------- Ronde Bonus ---------- */
 
 export function bonusPool(p: Profile, mode: BonusMode): FactId[] {
+  const P = progOf(p);
   const done = p.progress.day - 1;
-  if (mode === 'kilat') return learnedFacts(done);
-  if (mode === 'revans') return coreIntroduced(done);
+  if (mode === 'kilat') return learnedFacts(P, done);
+  if (mode === 'revans') return coreIntroduced(P, done);
   return Object.keys(p.facts).filter((f) => p.facts[f].status === 'wrong' || p.facts[f].status === 'slow');
 }
 
@@ -329,11 +333,13 @@ export const BONUS_TITLES: Record<BonusMode, string> = { kilat: 'Tantangan Kilat
 export function buildBonusPlan(p: Profile, mode: BonusMode): SessionPlan | null {
   const pool = bonusPool(p, mode);
   if (pool.length === 0) return null;
+  const P = progOf(p);
   return {
     kind: 'bonus',
+    program: P.id,
     title: BONUS_TITLES[mode],
     day: p.progress.day,
-    island: dayDef(p.progress.day).island,
+    island: dayDef(P, p.progress.day).island,
     capMs: BONUS_MS,
     source: 'bonus',
     newFacts: [],
@@ -344,28 +350,30 @@ export function buildBonusPlan(p: Profile, mode: BonusMode): SessionPlan | null 
 
 /* ---------- Demo Hari 1 ---------- */
 
-export const DEMO_SAMPLES: FactId[] = ['2x7', '5x6', '4x9', '5x8', '7x9'];
+export const DEMO_SAMPLES: FactId[] = KALI.demo.samples;
 
-export function buildDemoPlan(rng: Rng = Math.random): SessionPlan {
-  const core = shuffle(CORE_FACTS, rng);
-  const samples = shuffle(DEMO_SAMPLES, rng);
+export function buildDemoPlan(rng: Rng = Math.random, P: Program = KALI): SessionPlan {
+  const core = shuffle(P.core, rng);
+  const samples = shuffle(P.demo.samples, rng);
   const items: FactId[] = [];
-  // Selang-seling: 1 sampel mudah lalu 3 fakta inti.
-  for (let i = 0; i < 5; i++) items.push(samples[i], ...core.slice(i * 3, i * 3 + 3));
+  // Selang-seling: 1 sampel mudah lalu beberapa fakta inti.
+  const k = P.demo.perCore;
+  for (let i = 0; i < samples.length; i++) items.push(samples[i], ...core.slice(i * k, i * k + k));
   return {
     kind: 'demo',
+    program: P.id,
     title: 'Demo Hari 1',
     day: 1,
     island: 1,
     capMs: SESSION_CAP_MS,
     source: 'harian',
-    newFacts: ['7x8'],
+    newFacts: [P.demo.creature],
     phases: [
       { type: 'quiz', tag: 'demo', label: 'Tes kilat', items, budgetMs: 60_000, test: true },
-      { type: 'jurus', label: 'Jurus baru', jurus: [jurusX10X1(), jurus5678()] },
-      { type: 'practice', tag: 'practice', label: 'Jinakkan makhluk bandel', newFacts: ['7x8'], known: ['3x10', '1x6', '7x10', '1x9', '4x10', '1x8'], endWhenTamed: true },
+      { type: 'jurus', label: 'Jurus baru', jurus: P.demo.jurus() },
+      { type: 'practice', tag: 'practice', label: 'Jinakkan makhluk bandel', newFacts: [P.demo.creature], known: P.demo.known, endWhenTamed: true },
     ],
   };
 }
 
-export const islandName = (i: number): string => ISLAND_NAMES[i] ?? '';
+export const islandName = (i: number, P: Program = KALI): string => islandNameOf(P, i);

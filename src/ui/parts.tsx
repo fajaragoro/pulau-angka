@@ -1,6 +1,8 @@
 import { type ReactNode, useEffect, useId, useMemo, useState } from 'react';
 import type { FactId } from '../core/types';
-import { CORE_FACTS, fid } from '../core/facts';
+import { CORE_FACTS, answerOf } from '../core/facts';
+import type { Program } from '../core/program';
+import { KALI, TAMBAH } from '../core/programs';
 import type { CellColor } from '../core/progress';
 
 /* ---------- Makhluk faceless: bentuk geometris bermotif, tanpa mata/mulut ---------- */
@@ -122,7 +124,9 @@ export function GeoCreature({ shape, pattern, top, color, gold, locked, size = 9
 
 /** Makhluk bandel untuk satu fakta inti (deterministik per fakta). */
 export function Creature({ fact, gold, locked, size, className }: { fact: FactId; gold?: boolean; locked?: boolean; size?: number; className?: string }) {
-  const i = Math.max(0, CORE_FACTS.indexOf(fact));
+  // Makhluk penjumlahan memakai pola berbeda dari makhluk perkalian.
+  const t = TAMBAH.core.indexOf(fact);
+  const i = t >= 0 ? t + 7 : Math.max(0, CORE_FACTS.indexOf(fact));
   return <GeoCreature shape={i % 6} pattern={(i * 2 + 1) % 5} top={i % 3} color={BODY[(i * 5 + 2) % 6]} gold={gold} locked={locked} size={size} className={className} />;
 }
 
@@ -153,19 +157,20 @@ export function Avatar({ shape, color, stage = 2, size = 72 }: { shape: number; 
 
 /* ---------- Peta 10×10 ---------- */
 
-export function MapGrid({ color, numbers, big }: { color: (f: FactId) => CellColor; numbers?: boolean; big?: boolean }) {
+export function MapGrid({ color, numbers, big, prog = KALI }: { color: (f: FactId) => CellColor; numbers?: boolean; big?: boolean; prog?: Program }) {
   const cells = [];
-  for (let a = 1; a <= 10; a++)
-    for (let b = 1; b <= 10; b++) {
-      const c = color(fid(a, b));
+  for (const a of prog.nums)
+    for (const b of prog.nums) {
+      const f = prog.cell(a, b);
+      const c = color(f);
       cells.push(
         <i key={`${a}-${b}`} className={c === 'gray' ? '' : c}>
-          {numbers ? a * b : ''}
+          {numbers ? answerOf(f) : ''}
         </i>,
       );
     }
   return (
-    <div className={'map' + (big ? ' big' : '')} role="img" aria-label="Peta perkalian 10 kali 10">
+    <div className={'map' + (big ? ' big' : '')} role="img" aria-label={`Peta ${prog.name.toLowerCase()} 10 kali 10`}>
       {cells}
     </div>
   );
@@ -191,23 +196,17 @@ export function Legend({ blue = true }: { blue?: boolean }) {
   );
 }
 
-/** Tabel 100 → 15 yang menyusut (stage 0..5). */
-export function ShrinkGrid({ stage }: { stage: number }) {
-  const gone = [
-    [1, 10],
-    [2],
-    [5],
-    [9],
-  ]
-    .slice(0, Math.min(stage, 4))
-    .flat();
+/** Tabel 100 kotak yang menyusut sesuai langkah "Rahasia 100 → N" program. */
+export function ShrinkGrid({ stage, prog = KALI }: { stage: number; prog?: Program }) {
+  const steps = prog.secret.slice(1, stage + 1);
+  const last = stage >= prog.secret.length - 1;
   const cells = [];
-  for (let a = 1; a <= 10; a++)
-    for (let b = 1; b <= 10; b++) {
-      const g = gone.includes(a) || gone.includes(b) || (stage >= 5 && a > b);
+  for (const a of prog.nums)
+    for (const b of prog.nums) {
+      const g = steps.some((st) => st.gone?.(a, b));
       cells.push(
-        <i key={`${a}-${b}`} className={g ? 'gone' : stage >= 5 ? 'keep' : ''}>
-          {a * b}
+        <i key={`${a}-${b}`} className={g ? 'gone' : last ? 'keep' : ''}>
+          {answerOf(prog.cell(a, b))}
         </i>,
       );
     }

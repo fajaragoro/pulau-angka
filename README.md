@@ -1,6 +1,7 @@
 # Pulau Angka
 
-Aplikasi web "Hafal Perkalian 1–10 dalam 30 Hari": maksimal 3 menit sehari, untuk anak SD kelas 3–6.
+Aplikasi web "Pulau Angka": program 30 hari, maksimal 3 menit sehari, untuk anak SD kelas 1–6.
+Satu paket berisi dua program: **Penjumlahan & Pengurangan sampai 20** (kelas 1–2) dan **Perkalian 1–10** (kelas 3–6).
 Aplikasi statis (tanpa backend), semua data anak tersimpan di browser (IndexedDB), bisa dipasang sebagai PWA dan jalan offline.
 
 ## Menjalankan
@@ -29,6 +30,22 @@ Settings → Environment variables, lalu deploy ulang.
 1. Cloudflare dashboard → Workers & Pages → Create → Pages → Connect to Git → pilih repo ini.
 2. Production branch: `main`. Build command: `npm run build`. Build output directory: `dist`.
 3. Setiap push ke `main` otomatis ter-deploy.
+
+## Dua program
+
+| | Penjumlahan (kelas 1–2) | Perkalian (kelas 3–6) |
+| --- | --- | --- |
+| Hook | 100 → 10 fakta inti | 100 → 15 fakta inti |
+| Peta | tabel penjumlahan 0–9 | tabel perkalian 1–10 |
+| Lancar | ≤ 4 detik | ≤ 3 detik |
+| Tes awal/akhir | 45 fakta (tanpa +0) | 55 fakta |
+| Pulau 4 | pengurangan sampai 18 lewat penjumlahan | fakta inti terakhir + fakta bandel |
+| Khusus | semua soal & layar dibacakan, jurus dengan bola/jalan angka yang diketuk anak, gambar bola sampai lancar 2 hari | — |
+
+- Program bawaan mengikuti kelas. Kelas 3–6 boleh memilih Penjumlahan; kelas 1–2 membuka Perkalian setelah 30 hari
+  Penjumlahan selesai. Tiap profil menyimpan progres terpisah per program (`StoredProfile.tracks`).
+- Data dari versi lama (tanpa program) otomatis dipindah ke program Perkalian saat aplikasi dibuka.
+- Definisi program ada di `src/core/programs/` (`kali.ts`, `tambah.ts`); modul baru cukup menambah satu `Program`.
 
 ## Struktur
 

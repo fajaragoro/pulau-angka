@@ -1,6 +1,7 @@
 import { type ReactNode, createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { Account, Profile } from '../core/types';
-import { newAccount } from '../core/backup';
+import { migrateAccount } from '../core/backup';
+import { toStored, toView } from '../core/progress';
 import { todayStr } from '../core/util';
 import { loadAccount, saveAccount } from '../storage/db';
 import { setSound } from './sound';
@@ -19,7 +20,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void loadAccount().then((a) => {
-      const acc = a ?? newAccount(todayStr());
+      // Data dari versi lama aplikasi otomatis dipindah ke format per program.
+      const acc = migrateAccount(a, todayStr());
       ref.current = acc;
       setSound(acc.settings.sound);
       setAccount(acc);
@@ -35,8 +37,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     void saveAccount(next);
   }, []);
 
+  /** Ubah profil lewat tampilan program aktifnya; progres program lain tetap utuh. */
   const updateProfile = useCallback(
-    (id: string, fn: (p: Profile) => Profile) => update((a) => ({ ...a, profiles: a.profiles.map((p) => (p.id === id ? fn(p) : p)) })),
+    (id: string, fn: (p: Profile) => Profile) => update((a) => ({ ...a, profiles: a.profiles.map((sp) => (sp.id === id ? toStored(fn(toView(sp)), sp) : sp)) })),
     [update],
   );
 

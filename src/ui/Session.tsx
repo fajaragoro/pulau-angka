@@ -1,10 +1,20 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { FactId } from '../core/types';
-import { answerOf, isCore, parseFact } from '../core/facts';
-import { type Jurus, type Vis, hintForFact, jurusForFact } from '../core/jurus';
-import { PracticeQueue, type SessionAnswer, type SessionPlan, TEST_TIMEOUT_MS } from '../core/session';
+import { OP_SIGN, answerOf, canFlip, opOf, parseFact } from '../core/facts';
+import { type Jurus, type Vis, isInteractive } from '../core/jurus';
+import type { Program } from '../core/program';
+import { KALI, PROGRAMS } from '../core/programs';
+import { PracticeQueue, type SessionAnswer, type SessionPlan } from '../core/session';
 import { Creature, Keypad, ShrinkGrid, useTick } from './parts';
+import { Hands, NumberLine, TenFrames } from './Manip';
 import { sfx, speak, stopSpeak } from './sound';
+
+/** Gambar bola untuk soal (tahap gambar sebelum hanya angka). */
+function QuestionPicture({ fact, a, b }: { fact: FactId; a: number; b: number }) {
+  if (opOf(fact) === '-') return <TenFrames top={Math.min(a, 10)} bottom={Math.max(0, a - 10)} crossed={b} small />;
+  // Urutan bola sama dengan urutan angka yang tampil di soal.
+  return <TenFrames top={a} bottom={b} small />;
+}
 
 /* ---------- Satu soal: jawab dengan mengetik, auto-submit ---------- */
 
@@ -14,6 +24,9 @@ interface QuizProps {
   /** Soal tes: batas waktu per soal & jawaban benar tidak dibocorkan */
   test: boolean;
   top?: ReactNode;
+  prog?: Program;
+  /** Tampilkan gambar bola di atas soal */
+  picture?: boolean;
   /** Jeda waktu sesi selama kartu ingat tampil */
   onPause?: (paused: boolean) => void;
   onPeek?: () => void;
@@ -26,10 +39,12 @@ type Stage = 'ask' | 'fb' | 'card' | 'retype' | 'end';
  * Saat salah (di luar tes): waktu berhenti → "kartu ingat" menampilkan jawaban + satu kalimat jurus
  * → kartu ditutup → anak mengetik sendiri dari ingatan → baru lanjut. Inilah inti menghafalnya.
  */
-export function Quiz({ fact, flip, test, top, onPause, onPeek, onDone }: QuizProps) {
+export function Quiz({ fact, flip, test, top, prog = KALI, picture, onPause, onPeek, onDone }: QuizProps) {
   const [a0, b0] = parseFact(fact);
   const [a, b] = flip ? [b0, a0] : [a0, b0];
+  const sign = OP_SIGN[opOf(fact)];
   const ans = String(answerOf(fact));
+  const testMs = prog.testTimeoutMs;
   const [input, setInputState] = useState('');
   const [stage, setStageState] = useState<Stage>('ask');
   const [fb, setFb] = useState<null | 'ok' | 'no' | 'skip'>(null);
@@ -51,7 +66,7 @@ export function Quiz({ fact, flip, test, top, onPause, onPeek, onDone }: QuizPro
     setInput('');
     setFb(null);
     setStage('card');
-    speak(`${a} × ${b} = ${ans}. ${hintForFact(fact)}`);
+    speak(`${a} ${sign} ${b} = ${ans}. ${prog.hintForFact(fact)}`);
   };
 
   const finish = (ok: boolean, skipped: boolean) => {
@@ -118,7 +133,9 @@ export function Quiz({ fact, flip, test, top, onPause, onPeek, onDone }: QuizPro
     };
     window.addEventListener('keydown', onKey);
     const cur = r.current;
-    if (test) cur.timers.push(window.setTimeout(() => finishRef.current(false, true), TEST_TIMEOUT_MS));
+    if (test) cur.timers.push(window.setTimeout(() => finishRef.current(false, true), testMs));
+    // Kelas 1–2: soal dibacakan supaya anak yang belum lancar membaca tetap bisa menjawab.
+    if (prog.speak) speak(`${a} ${sign} ${b}`);
     return () => {
       window.removeEventListener('keydown', onKey);
       cur.timers.forEach(clearTimeout);
@@ -135,9 +152,10 @@ export function Quiz({ fact, flip, test, top, onPause, onPeek, onDone }: QuizPro
         <div className="card sun stack center memcard">
           <span className="badge">Kartu Ingat · waktu berhenti</span>
           <div className="eq" style={{ fontSize: '3rem' }}>
-            {a} × {b} = {ans}
+            {a} {sign} {b} = {ans}
           </div>
-          <p style={{ fontWeight: 500 }}>{hintForFact(fact)}</p>
+          {prog.speak && <QuestionPicture fact={fact} a={a} b={b} />}
+          <p style={{ fontWeight: 500 }}>{prog.hintForFact(fact)}</p>
           <p className="small">Ucapkan pelan-pelan, lalu simpan di kepala.</p>
         </div>
         <button className="btn sea" onClick={closeCard}>
@@ -156,9 +174,14 @@ export function Quiz({ fact, flip, test, top, onPause, onPeek, onDone }: QuizPro
       {top}
       <div className={'card question ' + (fb ?? '')}>
         {retype && <div className="small" style={{ fontWeight: 600, marginBottom: 6 }}>Sekarang ketik dari ingatanmu</div>}
+        {picture && !retype && (
+          <div className="qpic">
+            <QuestionPicture fact={fact} a={a} b={b} />
+          </div>
+        )}
         <div className="expr" aria-live="polite">
           <span>
-            {a} × {b} =
+            {a} {sign} {b} =
           </span>
           <span className="ansbox">{input || '\u00A0'}</span>
         </div>
@@ -167,9 +190,16 @@ export function Quiz({ fact, flip, test, top, onPause, onPeek, onDone }: QuizPro
           {fb && fb !== 'ok' && test && <span className="muted">Lanjut…</span>}
           {fb && fb !== 'ok' && !test && <span>Belum tepat. Lihat kartu ingat…</span>}
         </div>
-        {test && stage === 'ask' && <div className="qtimer" style={{ animationDuration: `${TEST_TIMEOUT_MS}ms` }} />}
+        {test && stage === 'ask' && <div className="qtimer" style={{ animationDuration: `${testMs}ms` }} />}
       </div>
       <Keypad onDigit={digit} onDelete={del} onSkip={skip} skipLabel={stage === 'retype' ? 'Lihat kartu' : 'Lewati'} />
+      {prog.speak && stage === 'ask' && (
+        <div className="center" style={{ marginTop: 10 }}>
+          <button className="link" onClick={() => speak(`${a} ${sign} ${b}`)}>
+            Dengar soal
+          </button>
+        </div>
+      )}
       {onPeek && stage === 'ask' && (
         <div className="center" style={{ marginTop: 10 }}>
           <button className="link" onClick={onPeek}>
@@ -183,8 +213,14 @@ export function Quiz({ fact, flip, test, top, onPause, onPeek, onDone }: QuizPro
 
 /* ---------- Jurus interaktif (di-tap) ---------- */
 
-function VisView({ vis }: { vis: Vis }) {
+function VisView({ vis, onReady }: { vis: Vis; onReady: () => void }) {
   switch (vis.t) {
+    case 'tf':
+      return <TenFrames top={vis.top} bottom={vis.bottom} move={vis.move} remove={vis.remove} caption={vis.caption} onReady={onReady} />;
+    case 'line':
+      return <NumberLine from={vis.from} hops={vis.hops} tap={vis.tap} caption={vis.caption} onReady={onReady} />;
+    case 'hands':
+      return <Hands l={vis.l} r={vis.r} caption={vis.caption} />;
     case 'eq':
       return (
         <div className="eq">
@@ -242,8 +278,13 @@ export function JurusPlayer({ list, onDone, label = 'Jurus baru' }: { list: Juru
   const [ji, setJi] = useState(0);
   const [si, setSi] = useState(0);
   const [round, setRound] = useState(0);
+  const [readyKey, setReadyKey] = useState('');
   const j = list[ji];
   const step = j.steps[si];
+  const key = `${ji}-${si}-${round}`;
+  // Langkah interaktif: anak harus mencoba dulu (geser bola / lompat) sebelum bisa lanjut.
+  const waiting = isInteractive(step.vis) && readyKey !== key;
+  const onReady = useCallback(() => setReadyKey(key), [key]);
   const lastStep = si === j.steps.length - 1;
   const lastJurus = ji === list.length - 1;
 
@@ -274,8 +315,8 @@ export function JurusPlayer({ list, onDone, label = 'Jurus baru' }: { list: Juru
         </div>
         <h2>{j.title}</h2>
       </div>
-      <div className="card stack center" key={`${ji}-${si}-${round}`} style={{ minHeight: 250, justifyContent: 'center' }}>
-        <VisView vis={step.vis} />
+      <div className="card stack center" key={key} style={{ minHeight: 250, justifyContent: 'center' }}>
+        <VisView vis={step.vis} onReady={onReady} />
         <p className="fadein" style={{ fontSize: '1.08rem', fontWeight: 500 }}>
           {step.say}
         </p>
@@ -288,7 +329,11 @@ export function JurusPlayer({ list, onDone, label = 'Jurus baru' }: { list: Juru
           <span key={i} style={{ width: 10, height: 10, borderRadius: 5, border: '2px solid var(--ink)', background: i <= si ? 'var(--ink)' : '#fff' }} />
         ))}
       </div>
-      {lastStep ? (
+      {waiting ? (
+        <button className="btn sea" disabled>
+          Coba dulu ya!
+        </button>
+      ) : lastStep ? (
         <>
           <p className="center" style={{ fontWeight: 600 }}>
             Sudah paham jurusnya?
@@ -327,12 +372,18 @@ interface RunnerProps {
 export function SessionRunner({ plan, intro, onFinish, onQuit }: RunnerProps) {
   // Jurus dipelajari dulu (tanpa jam). Jam sesi baru berjalan setelah anak menekan Mulai.
   const lead = plan.phases[0]?.type === 'jurus' ? plan.phases[0] : null;
+  const prog = PROGRAMS[plan.program ?? 'kali'] ?? KALI;
+  const isCore = (f: FactId) => prog.core.includes(f);
   const [view, setView] = useState<View>({ t: lead ? 'prejurus' : 'intro' });
   const [quit, setQuit] = useState(false);
   const [hpTick, setHpTick] = useState(0);
   const [peek, setPeek] = useState(false);
   const r = useRef({ start: 0, phaseStart: 0, idx: 0, key: 0, answers: [] as SessionAnswer[], queue: null as PracticeQueue | null, hp: {} as Record<FactId, number>, finished: false, jurusStart: 0, pauseAt: 0 });
   useTick(500, view.t !== 'intro' && view.t !== 'prejurus');
+  // Kelas 1–2: layar sebelum soal juga dibacakan.
+  useEffect(() => {
+    if (view.t === 'intro' && prog.speak) speak(lead ? 'Jurusnya sudah kamu pelajari. Sekarang tekan tombol Mulai soal.' : 'Siap? Tekan tombol Mulai.');
+  }, [view.t, prog.speak, lead]);
 
   const finish = () => {
     if (r.current.finished) return;
@@ -361,7 +412,7 @@ export function SessionRunner({ plan, intro, onFinish, onQuit }: RunnerProps) {
       fact = s.queue.next();
     }
     const [a, b] = parseFact(fact);
-    setView({ t: 'quiz', fact, flip: a !== b && Math.random() < 0.5, test: ph.type === 'quiz' && ph.test, key: ++s.key, pi });
+    setView({ t: 'quiz', fact, flip: a !== b && canFlip(fact) && Math.random() < 0.5, test: ph.type === 'quiz' && ph.test, key: ++s.key, pi });
   };
 
   const startPhase = (pi: number): void => {
@@ -467,9 +518,11 @@ export function SessionRunner({ plan, intro, onFinish, onQuit }: RunnerProps) {
         <span className="badge">{ph.label}</span>
       </div>
       {view.t === 'jurus' && ph.type === 'jurus' && <JurusPlayer list={ph.jurus} onDone={jurusEnd} />}
-      {view.t === 'quiz' && peek && <JurusPlayer list={[jurusForFact(view.fact)]} onDone={endPeek} label="Ingat lagi jurusnya · waktu berhenti" />}
+      {view.t === 'quiz' && peek && <JurusPlayer list={[prog.jurusForFact(view.fact)]} onDone={endPeek} label="Ingat lagi jurusnya · waktu berhenti" />}
       {view.t === 'quiz' && !peek && (
         <Quiz
+          prog={prog}
+          picture={!view.test && !!plan.pictures?.includes(view.fact)}
           key={view.key}
           fact={view.fact}
           flip={view.flip}

@@ -7,7 +7,22 @@ export type Vis =
   | { t: 'dots'; rows: number; cols: number; splitRows?: number; caption?: string }
   | { t: 'fingers'; fold: number }
   | { t: 'shrink'; stage: number }
-  | { t: 'seq'; reveal: boolean };
+  | { t: 'seq'; reveal: boolean }
+  /**
+   * Dua "kotak sepuluh". Atas berisi `top` bola, bawah `bottom` bola.
+   * move: anak mengetuk bola bawah untuk memindahkannya ke kotak atas (sebanyak move).
+   * remove: anak mengetuk bola atas untuk mengambilnya (sebanyak remove).
+   */
+  | { t: 'tf'; top: number; bottom?: number; move?: number; remove?: number; caption?: string }
+  /** Jalan angka. from = posisi awal, hops = lompatan (negatif = mundur). tap: anak mengetuk untuk melompat. */
+  | { t: 'line'; from: number; hops: number[]; tap?: boolean; caption?: string }
+  /** Jari tangan kiri dan kanan yang berdiri. */
+  | { t: 'hands'; l: number; r: number; caption?: string };
+
+/** Langkah ini menunggu anak melakukan sesuatu dulu (geser bola / lompat) sebelum bisa lanjut. */
+export function isInteractive(v: Vis): boolean {
+  return (v.t === 'tf' && (!!v.move || !!v.remove)) || (v.t === 'line' && !!v.tap);
+}
 
 export interface JurusStep {
   say: string;

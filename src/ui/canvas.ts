@@ -1,5 +1,7 @@
 import type { Profile } from '../core/types';
-import { factLabel, fid } from '../core/facts';
+import { factLabel } from '../core/facts';
+import type { Program } from '../core/program';
+import { progOf } from '../core/programs';
 import { type CellColor, counts, gradeColor, mapColor } from '../core/progress';
 import type { Report } from '../core/report';
 import { formatTanggal } from '../core/util';
@@ -45,18 +47,19 @@ function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
   }
 }
 
-function drawMap(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: (f: string) => CellColor): void {
+function drawMap(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: (f: string) => CellColor, P: Program): void {
   rr(ctx, x, y, size, size, 16, C.ink, false);
   const pad = 10;
   const gap = 4;
   const cell = (size - pad * 2 - gap * 9) / 10;
-  for (let a = 1; a <= 10; a++)
-    for (let b = 1; b <= 10; b++) {
-      ctx.fillStyle = C[color(fid(a, b))];
+  P.nums.forEach((a, i) =>
+    P.nums.forEach((b, j) => {
+      ctx.fillStyle = C[color(P.cell(a, b))];
       ctx.beginPath();
-      ctx.roundRect(x + pad + (b - 1) * (cell + gap), y + pad + (a - 1) * (cell + gap), cell, cell, 5);
+      ctx.roundRect(x + pad + j * (cell + gap), y + pad + i * (cell + gap), cell, cell, 5);
       ctx.fill();
-    }
+    }),
+  );
 }
 
 const toBlob = (c: HTMLCanvasElement): Promise<Blob> => new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Gagal membuat gambar'))), 'image/png'));
@@ -80,7 +83,7 @@ export async function renderReportPng(p: Profile, r: Report): Promise<Blob> {
   ctx.font = `54px ${DISPLAY}`;
   ctx.fillText(r.isFinal ? 'RAPOR AKHIR — PULAU ANGKA' : 'RAPOR GURU — PULAU ANGKA', M, 90);
   ctx.font = `400 26px ${BODY}`;
-  ctx.fillText('Laporan Perkembangan Hafalan Perkalian 1–10', M, 136);
+  ctx.fillText(`Laporan Perkembangan Hafalan ${r.program === 'Perkalian' ? 'Perkalian 1–10' : 'Penjumlahan & Pengurangan sampai 20'}`, M, 136);
   ctx.fillText(r.capaian, M, 170);
 
   let y = 250;
@@ -101,9 +104,9 @@ export async function renderReportPng(p: Profile, r: Report): Promise<Blob> {
 
   y += 14;
   const tiles: [string, string][] = [
-    [`${r.fluent}/55`, 'fakta lancar'],
-    [`${r.mastered}/55`, 'fakta hafal'],
-    [`${r.core}/15`, 'fakta inti lancar'],
+    [`${r.fluent}/${r.total}`, 'fakta lancar'],
+    [`${r.mastered}/${r.total}`, 'fakta hafal'],
+    [`${r.core}/${r.coreTotal}`, 'fakta inti lancar'],
     [r.avgMs !== null ? `${(r.avgMs / 1000).toFixed(1)} dtk` : '–', 'rata-rata menjawab'],
   ];
   const tw = (W - M * 2 - 3 * 20) / 4;
@@ -126,8 +129,9 @@ export async function renderReportPng(p: Profile, r: Report): Promise<Blob> {
   ctx.fillText('Hari 0 (tes awal)', M, y);
   ctx.fillText('Sekarang', M + ms + 40, y);
   y += 18;
-  drawMap(ctx, M, y, ms, (f) => gradeColor(p.progress.baseline[f]));
-  drawMap(ctx, M + ms + 40, y, ms, (f) => mapColor(p, f));
+  const P = progOf(p);
+  drawMap(ctx, M, y, ms, (f) => gradeColor(p.progress.baseline[f]), P);
+  drawMap(ctx, M + ms + 40, y, ms, (f) => mapColor(p, f), P);
   y += ms + 40;
   const legend: [string, string][] = [
     [C.green, 'Lancar'],
@@ -169,7 +173,7 @@ export async function renderReportPng(p: Profile, r: Report): Promise<Blob> {
   y += 30;
   ctx.fillStyle = 'rgba(29,42,68,.7)';
   ctx.font = `400 20px ${BODY}`;
-  y = wrap(ctx, '"Lancar" = dijawab benar dalam 3 detik. "Hafal" = lancar pada 3 hari berbeda. Laporan dibuat otomatis dari data latihan anak di aplikasi Pulau Angka.', M, y, W - M * 2, 28);
+  y = wrap(ctx, `"Lancar" = dijawab benar dalam ${r.fluentSec} detik. "Hafal" = lancar pada 3 hari berbeda. Laporan dibuat otomatis dari data latihan anak di aplikasi Pulau Angka.`, M, y, W - M * 2, 28);
   y += 30;
 
   const out = document.createElement('canvas');
@@ -234,11 +238,11 @@ export async function renderCertificatePng(p: Profile): Promise<Blob> {
   ctx.fillStyle = C.ink;
   ctx.font = `400 32px ${BODY}`;
   ctx.fillText(`Kelas ${p.grade}`, W / 2, 476);
-  ctx.fillText('telah menyelesaikan program 30 hari hafal perkalian 1–10', W / 2, 546);
+  ctx.fillText(`telah menyelesaikan program 30 hari ${progOf(p).subject}`, W / 2, 546);
 
   const tiles: [string, string][] = [
-    [`${c.fluent}/55`, 'fakta lancar'],
-    [`${c.core}/15`, 'fakta inti lancar'],
+    [`${c.fluent}/${c.total}`, 'fakta lancar'],
+    [`${c.core}/${c.coreTotal}`, 'fakta inti lancar'],
     [`${p.progress.bestStreak} hari`, 'streak terbaik'],
   ];
   tiles.forEach(([v, l], i) => {

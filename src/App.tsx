@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { ProgramId } from './core/types';
 import { accessValid } from './core/backup';
-import { type Summary, applySession } from './core/progress';
+import { type Summary, applySession, programAllowed, toView } from './core/progress';
 import { type BonusMode, type SessionAnswer, type SessionPlan, buildBonusPlan, buildReplayPlan } from './core/session';
 import { todayStr } from './core/util';
 import { ACCESS } from './config';
 import { requestPersist } from './storage/db';
 import { CodeEntry, Profiles } from './ui/Access';
-import { type DemoKid, DemoResult, DemoSession, Home, Secret } from './ui/Demo';
+import { type DemoKid, DemoResult, DemoSession, Home, Secret, demoProg } from './ui/Demo';
 import { Certificate, ParentArea, Privacy, ReportView } from './ui/Parent';
 import { BonusMenu, BonusSession, DailySession, ProfileHome, SummaryView } from './ui/Play';
 import { DayReview } from './ui/Journey';
@@ -21,7 +22,7 @@ type Route =
   | { n: 'bonusRun'; plan: SessionPlan }
   | { n: 'replay'; plan: SessionPlan }
   | { n: 'day'; day: number }
-  | { n: 'report'; from: 'phome' | 'parent' | 'cert' }
+  | { n: 'report'; from: 'phome' | 'parent' | 'cert'; program?: ProgramId }
   | { n: 'privacy'; back: Route };
 
 function loadKid(): DemoKid | null {
@@ -34,13 +35,15 @@ function loadKid(): DemoKid | null {
 }
 
 export default function App() {
-  const { account, updateProfile } = useStore();
+  const { account, update, updateProfile } = useStore();
   const hasAccess = accessValid(account.access, ACCESS);
   const [route, setRoute] = useState<Route>({ n: hasAccess ? 'profiles' : 'home' });
   const [kid, setKid] = useState<DemoKid | null>(loadKid);
   const [pid, setPid] = useState<string | null>(null);
   const [gate, setGate] = useState<Route | null>(null);
-  const profile = account.profiles.find((p) => p.id === pid) ?? null;
+  const stored = account.profiles.find((p) => p.id === pid) ?? null;
+  // Tampilan profil untuk program yang sedang aktif.
+  const profile = useMemo(() => (stored ? toView(stored) : null), [stored]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -86,7 +89,7 @@ export default function App() {
       );
       break;
     case 'secret':
-      screen = <Secret name={kid?.name ?? ''} onDone={() => go('demo')} />;
+      screen = <Secret name={kid?.name ?? ''} prog={demoProg(kid)} onDone={() => go('demo')} />;
       break;
     case 'demo':
       screen = <DemoSession kid={kid!} onQuit={() => go('home')} onFinish={(answers) => setRoute({ n: 'demoResult', answers })} />;
@@ -120,9 +123,9 @@ export default function App() {
       <ParentArea
         onBack={() => setRoute(afterParent())}
         onPrivacy={() => setRoute({ n: 'privacy', back: route })}
-        onReport={(id) => {
+        onReport={(id, program) => {
           setPid(id);
-          setRoute({ n: 'report', from: 'parent' });
+          setRoute({ n: 'report', from: 'parent', program });
         }}
       />
     );
@@ -134,7 +137,7 @@ export default function App() {
     } else {
       switch (route.n) {
         case 'phome':
-          screen = <ProfileHome p={profile} onPlay={() => go('session')} onBonus={() => go('bonus')} onReport={() => setRoute({ n: 'report', from: 'phome' })} onCert={() => go('cert')} onReplay={startReplay} onKantin={() => go('kantin')} onDay={(day) => setRoute({ n: 'day', day })} onSwitch={() => go('profiles')} onParent={() => setGate({ n: 'parent' })} />;
+          screen = <ProfileHome p={profile} onPlay={() => go('session')} onBonus={() => go('bonus')} onReport={() => setRoute({ n: 'report', from: 'phome' })} onCert={() => go('cert')} onReplay={startReplay} onKantin={() => go('kantin')} onDay={(day) => setRoute({ n: 'day', day })} onNextProgram={stored && profile.program === 'tambah' && programAllowed(stored, 'kali') ? () => update((a) => ({ ...a, profiles: a.profiles.map((sp) => (sp.id === stored.id ? { ...sp, program: 'kali' } : sp)) })) : undefined} onSwitch={() => go('profiles')} onParent={() => setGate({ n: 'parent' })} />;
           break;
         case 'session':
           screen = <DailySession key={profile.progress.sessionsDone} p={profile} onFinish={finishSession} onQuit={() => go('phome')} />;
@@ -158,7 +161,7 @@ export default function App() {
           screen = <BonusSession plan={route.plan} onFinish={(a) => finishSession(route.plan, a)} onQuit={() => go('bonus')} />;
           break;
         case 'report':
-          screen = <ReportView p={profile} onBack={() => go(route.from)} />;
+          screen = <ReportView p={route.program && stored ? toView(stored, route.program) : profile} onBack={() => go(route.from)} />;
           break;
         case 'cert':
           screen = <Certificate p={profile} onBack={() => go('phome')} onReport={() => setRoute({ n: 'report', from: 'cert' })} />;

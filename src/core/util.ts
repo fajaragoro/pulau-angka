@@ -32,6 +32,7 @@ export function toSpeech(t: string): string {
     .replace(/Rp\s?(\d[\d.]*)/g, (_, n: string) => `${n.replace(/\./g, '')} rupiah`)
     .replace(/(\d)-(?=\d)/g, '$1, ')
     .replace(/×/g, ' kali ')
+    .replace(/−/g, ' kurang ')
     .replace(/=/g, ' sama dengan ')
     .replace(/\+/g, ' tambah ')
     .replace(/→/g, ' jadi ')
