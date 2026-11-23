@@ -127,16 +127,47 @@ export function Secret({ name, prog, onDone }: { name: string; prog: Program; on
   return (
     <div className="stack">
       <h2 className="center">Rahasia 100 → {steps[last].n}</h2>
+      {stage === 0 && (
+        <div className="banner">
+          <b>Ini belum soal.</b> Ini rahasia kenapa {prog.name.toLowerCase()} jadi gampang. Soal dan jurusnya mulai setelah layar ini.
+        </div>
+      )}
       <div className="card sun center tight">
         <div className="bigstat" key={stage} style={{ animation: 'pop .35s' }}>
           {s.n}
         </div>
-        <div className="small">{stage < last ? 'kotak tersisa' : 'fakta inti. Itu saja yang perlu dihafal!'}</div>
+        <div className="small">{stage === 0 ? 'soal di tabel ini' : stage < last ? 'soal yang belum beres' : 'soal inti. Hanya ini yang perlu dihafal!'}</div>
       </div>
-      <ShrinkGrid stage={stage} prog={prog} />
+      <ShrinkGrid stage={stage} prog={prog} labels />
+      {stage > 0 && stage < last && (
+        <div className="legend" style={{ justifyContent: 'center' }}>
+          <span>
+            <b style={{ background: 'var(--good)' }} />
+            Beres di langkah ini
+          </span>
+          <span>
+            <b style={{ background: 'var(--gray)' }} />
+            Belum beres
+          </span>
+        </div>
+      )}
       <p className="center" style={{ minHeight: 48, fontWeight: 500 }}>
         {s.text}
       </p>
+      {stage === last && (
+        <div className="card tight center">
+          <div className="small" style={{ fontWeight: 600, marginBottom: 6 }}>
+            {prog.core.length} soal yang perlu dihafal:
+          </div>
+          <div className="row wrap" style={{ justifyContent: 'center', gap: 6 }}>
+            {prog.core.map((f) => (
+              <span key={f} className="badge sun">
+                {factLabel(f)}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
       <button
         className={'btn' + (stage < last ? ' sea' : '')}
         onClick={() => {

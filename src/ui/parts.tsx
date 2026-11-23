@@ -196,21 +196,49 @@ export function Legend({ blue = true }: { blue?: boolean }) {
   );
 }
 
-/** Tabel 100 kotak yang menyusut sesuai langkah "Rahasia 100 → N" program. */
-export function ShrinkGrid({ stage, prog = KALI }: { stage: number; prog?: Program }) {
-  const steps = prog.secret.slice(1, stage + 1);
+/**
+ * Tabel 100 kotak yang menyusut sesuai langkah "Rahasia 100 → N" program.
+ * labels: angka di tepi atas & kiri supaya jelas setiap kotak = satu soal.
+ * Kotak yang beres pada langkah ini diberi warna hijau, yang beres di langkah sebelumnya dipudarkan.
+ */
+export function ShrinkGrid({ stage, prog = KALI, labels }: { stage: number; prog?: Program; labels?: boolean }) {
+  const before = prog.secret.slice(1, stage);
+  const now = stage > 0 ? prog.secret[stage] : undefined;
   const last = stage >= prog.secret.length - 1;
   const cells = [];
-  for (const a of prog.nums)
-    for (const b of prog.nums) {
-      const g = steps.some((st) => st.gone?.(a, b));
+  if (labels) {
+    cells.push(
+      <i key="corner" className="hd corner">
+        {prog.sign}
+      </i>,
+    );
+    for (const b of prog.nums)
       cells.push(
-        <i key={`${a}-${b}`} className={g ? 'gone' : last ? 'keep' : ''}>
+        <i key={`h${b}`} className="hd">
+          {b}
+        </i>,
+      );
+  }
+  for (const a of prog.nums) {
+    if (labels)
+      cells.push(
+        <i key={`r${a}`} className="hd">
+          {a}
+        </i>,
+      );
+    for (const b of prog.nums) {
+      const gonePrev = before.some((st) => st.gone?.(a, b));
+      const goneNow = !gonePrev && !!now?.gone?.(a, b);
+      // Langkah terakhir (bolak-balik): kotak kembaran cukup dipudarkan, sisanya = fakta inti.
+      const cls = gonePrev || (last && goneNow) ? 'gone' : goneNow ? 'green' : last ? 'keep' : '';
+      cells.push(
+        <i key={`${a}-${b}`} className={cls}>
           {answerOf(prog.cell(a, b))}
         </i>,
       );
     }
-  return <div className="map big">{cells}</div>;
+  }
+  return <div className={'map big' + (labels ? ' labeled' : '')}>{cells}</div>;
 }
 
 /* ---------- Keypad ---------- */

@@ -54,12 +54,12 @@ export const KALI: Program = {
     { title: 'perkalian 3, 4, 6, 7, dan 8 (fakta inti)', facts: CORE_FACTS },
   ],
   secret: [
-    { n: 100, text: 'Tabel perkalian 1–10 punya 100 kotak. Kelihatannya banyak sekali…' },
-    { n: 64, text: '×1 angkanya tetap, ×10 tinggal tempel nol. 36 kotak langsung beres!', gone: has(1, 10) },
-    { n: 49, text: '×2 itu cuma dobel. Beres juga.', gone: has(2) },
-    { n: 36, text: '×5 itu setengahnya ×10. Beres.', gone: has(5) },
-    { n: 25, text: '×9 pakai jurus jari. Tinggal 25 kotak.', gone: has(9) },
-    { n: 15, text: '7×8 sama dengan 8×7. Bolak-balik dihitung satu. Tinggal 15 saja!', gone: (a, b) => a > b },
+    { n: 100, text: 'Ini tabel perkalian 1–10. Setiap kotak adalah satu soal. Contoh: baris 3 dan kolom 4 → 3 × 4 = 12. Semuanya ada 100 soal. Kelihatannya banyak sekali…' },
+    { n: 64, text: '×1 angkanya tetap: 1 × 7 = 7. ×10 tinggal tempel nol: 10 × 7 = 70. Kotak hijau ini langsung beres!', gone: has(1, 10) },
+    { n: 49, text: '×2 cukup didobel: 2 × 7 = 7 + 7 = 14. Kotak hijau ini beres juga!', gone: has(2) },
+    { n: 36, text: '×5 itu setengahnya ×10: 5 × 6 → 60 dibagi dua = 30. Beres!', gone: has(5) },
+    { n: 25, text: '×9 pakai jurus jari: 9 × 4 = 36. Beres!', gone: has(9) },
+    { n: 15, text: '7 × 8 sama dengan 8 × 7, jadi cukup dihafal sekali. Tinggal 15 soal saja yang perlu dihafal!', gone: (a, b) => a > b },
   ],
   kantin: buildKantin,
   demo: {

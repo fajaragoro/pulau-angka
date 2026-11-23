@@ -72,6 +72,9 @@ button { font: inherit; color: inherit; }
 .map i.gone { opacity: 0.13; transform: scale(0.8); }
 .map i.keep { background: var(--coral); color: #fff; }
 .map.big i { font-size: 0.62rem; }
+.map.labeled { grid-template-columns: repeat(11, 1fr); }
+.map i.hd { background: none; color: var(--sun); font-family: var(--display); font-size: 0.78rem; }
+.map i.hd.corner { color: #fff; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 0.78rem; }
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
 .legend b { width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid var(--ink); display: inline-block; }
