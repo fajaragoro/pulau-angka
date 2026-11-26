@@ -1,7 +1,7 @@
 import type { FactId, Profile, ProgramId, Source } from './types';
-import { parseFact } from './facts';
+import { isSkill, parseFact } from './facts';
 import { getFact, isFluentPlus, struggleScore } from './mastery';
-import { type Program, coreIntroduced, dayDef, islandNameOf, learnedFacts } from './program';
+import { type Program, capOf, coreIntroduced, dayDef, islandNameOf, learnedFacts } from './program';
 import { KALI, progOf } from './programs';
 import type { Jurus } from './jurus';
 import { type Rng, shuffle } from './util';
@@ -48,6 +48,8 @@ export interface SessionAnswer {
   ok: boolean;
   ms: number | null;
   tag: Tag;
+  /** Jenis kesalahan langkah pada soal prosedur (lihat work.ts) */
+  err?: string[];
 }
 
 /* ---------- Incremental rehearsal ---------- */
@@ -149,11 +151,12 @@ export function pickWeak(p: Profile, cands: FactId[], n: number, rng: Rng): Fact
 /** Kumpulan fakta yang sudah dikuasai sebagai "selingan" incremental rehearsal. */
 export function knownPool(p: Profile, exclude: FactId[], rng: Rng): FactId[] {
   const ex = new Set(exclude);
-  const fluent = Object.keys(p.facts).filter((f) => !ex.has(f) && isFluentPlus(p.facts[f]));
+  // Selingan = fakta cepat saja; soal prosedur (lama) tidak dijadikan selingan.
+  const fluent = Object.keys(p.facts).filter((f) => !ex.has(f) && !isSkill(f) && isFluentPlus(p.facts[f]));
   let pool = shuffle(fluent, rng);
   if (pool.length < 6) {
     const P = progOf(p);
-    const extra = shuffle([...learnedFacts(P, p.progress.day - 1), ...(P.days[0].teach ?? [])], rng).filter((f) => !ex.has(f) && !pool.includes(f));
+    const extra = shuffle([...learnedFacts(P, p.progress.day - 1), ...(P.days[0].teach ?? [])], rng).filter((f) => !ex.has(f) && !isSkill(f) && !pool.includes(f));
     pool = [...pool, ...extra].slice(0, 6);
   }
   return pool.slice(0, 12);
@@ -181,7 +184,10 @@ function pictureFacts(p: Profile, facts: FactId[]): FactId[] | undefined {
 }
 
 function warmup(p: Profile, today: string): Phase[] {
-  const items = dueFacts(p, today);
+  const due = dueFacts(p, today);
+  // Soal prosedur: paling banyak satu yang jatuh tempo, di depan supaya tetap terulang (spaced review).
+  const skill = due.find(isSkill);
+  const items = skill ? [skill, ...dueFacts(p, today, 24).filter((f) => !isSkill(f)).slice(0, 12)] : due;
   return items.length ? [{ type: 'quiz', tag: 'warmup', label: 'Pemanasan', items, budgetMs: WARMUP_MS, test: false }] : [];
 }
 
@@ -196,7 +202,7 @@ function examPlan(P: Program, island: number, day: number, reexam: boolean, rng:
     title: `${reexam ? 'Ujian Ulang' : 'Ujian'} Pulau ${island}`,
     day,
     island,
-    capMs: SESSION_CAP_MS,
+    capMs: capOf(P),
     source: 'ujian',
     newFacts: [],
     phases: [{ type: 'quiz', tag: 'exam', label: `Ujian Pulau ${island}`, items: P.examItems(island, rng), budgetMs: null, test: true }],
@@ -208,7 +214,7 @@ export function buildDailyPlan(p: Profile, today: string, rng: Rng = Math.random
   const P = progOf(p);
   const pr = p.progress;
   const done = pr.day - 1;
-  const base = { capMs: SESSION_CAP_MS, source: 'harian' as Source, program: P.id };
+  const base = { capMs: capOf(P), source: 'harian' as Source, program: P.id };
 
   if (pr.pending) {
     const { island, stage, failed } = pr.pending;
@@ -262,7 +268,8 @@ export function buildDailyPlan(p: Profile, today: string, rng: Rng = Math.random
   let jurus: Jurus[];
   if (d.newFacts) {
     news = d.newFacts;
-    jurus = news.map(P.jurusForFact);
+    // Hari dengan jurus keluarga + fakta baru: cukup jurus keluarganya (dipakai program Pembagian).
+    jurus = d.jurus ? [P.familyJurus[d.jurus]()] : news.map(P.jurusForFact);
   } else {
     jurus = d.jurus ? [P.familyJurus[d.jurus]()] : [];
     const cands =
@@ -314,8 +321,9 @@ export const kantinOpen = (p: Profile, today: string): boolean => p.progress.las
 export function bonusPool(p: Profile, mode: BonusMode): FactId[] {
   const P = progOf(p);
   const done = p.progress.day - 1;
-  if (mode === 'kilat') return learnedFacts(P, done);
-  if (mode === 'revans') return coreIntroduced(P, done);
+  // Ronde 60 detik: Kilat & Revans hanya fakta cepat, bukan soal prosedur.
+  if (mode === 'kilat') return learnedFacts(P, done).filter((f) => !isSkill(f));
+  if (mode === 'revans') return coreIntroduced(P, done).filter((f) => !isSkill(f));
   return Object.keys(p.facts).filter((f) => p.facts[f].status === 'wrong' || p.facts[f].status === 'slow');
 }
 
@@ -365,7 +373,7 @@ export function buildDemoPlan(rng: Rng = Math.random, P: Program = KALI): Sessio
     title: 'Demo Hari 1',
     day: 1,
     island: 1,
-    capMs: SESSION_CAP_MS,
+    capMs: capOf(P),
     source: 'harian',
     newFacts: [P.demo.creature],
     phases: [

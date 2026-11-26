@@ -2,6 +2,8 @@ import type { FactId, ProgramId } from './types';
 import type { Jurus } from './jurus';
 import type { KantinQuestion } from './kantin';
 import type { Rng } from './util';
+import type { SkillDef, Work } from './work';
+import { isSkill } from './facts';
 
 export const TOTAL_DAYS = 30;
 
@@ -77,6 +79,41 @@ export interface Program {
   secret: SecretStep[];
   kantin(name: string, learned: FactId[], rng: Rng): KantinQuestion[];
   demo: { samples: FactId[]; creature: FactId; known: FactId[]; jurus: () => Jurus[]; perCore: number };
+
+  /* ----- Opsional: perluasan untuk materi prosedur. Program lama tidak mengisinya. ----- */
+
+  /** Judul materi di Rapor Guru, mis. "Perkalian 1–10" */
+  reportTitle?: string;
+  /** Keterangan singkat di pemilih program */
+  blurb?: string;
+  /** Batas waktu sesi harian (bawaan 180 detik) */
+  capMs?: number;
+  /** Keterampilan prosedur (kunci "#...") yang dilatih & dipetakan program ini */
+  skills?: SkillDef[];
+  /** Buat satu soal prosedur untuk sebuah kunci keterampilan */
+  work?(key: FactId, rng: Rng): Work;
+  /** Teks di kotak peta (bawaan: jawaban fakta) */
+  cellText?(a: number, b: number): string;
+  /** Langkah terakhir "Rahasia 100 → N": satuan ("soal" bawaan) dan daftar yang ditampilkan */
+  secretUnit?: string;
+  secretList?: string[];
+  /** Fakta di luar peta yang ikut dites di tes awal/akhir (mis. cek perkalian inti) */
+  checkFacts?: FactId[];
+}
+
+/** Batas waktu sesi harian program (bawaan 3 menit). */
+export const capOf = (P: Program): number => P.capMs ?? 180_000;
+
+/** Batas "lancar" satu soal: fakta memakai fluentMs program, keterampilan memakai batasnya sendiri. */
+export function fluentOf(P: Program, f: FactId): number {
+  if (!isSkill(f)) return P.fluentMs;
+  return P.skills?.find((s) => s.id === f)?.fluentMs ?? P.fluentMs;
+}
+
+/** Batas waktu satu soal di tes/ujian. */
+export function testMsOf(P: Program, f: FactId): number {
+  if (!isSkill(f)) return P.testTimeoutMs;
+  return P.skills?.find((s) => s.id === f)?.testMs ?? P.testTimeoutMs;
 }
 
 export const dayDef = (P: Program, day: number): DayDef => P.days[Math.min(Math.max(day, 1), TOTAL_DAYS) - 1];

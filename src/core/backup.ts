@@ -1,4 +1,4 @@
-import type { Account, ProgramId, StoredProfile, Track } from './types';
+import type { Account, AccessKey, ProgramId, StoredProfile, Track } from './types';
 import { MAX_PROFILES } from './types';
 import { isValidFact } from './facts';
 import { newProgress } from './progress';
@@ -34,10 +34,19 @@ function cleanTrack(raw: Record<string, any>): Track {
     history: Array.isArray(raw.history) ? raw.history : [],
     ...(isObj(raw.lastPlan) && isDate(raw.lastPlan.date) && isObj(raw.lastPlan.plan) && Array.isArray(raw.lastPlan.plan.phases) ? { lastPlan: raw.lastPlan as Track['lastPlan'] } : {}),
     ...(isObj(raw.remedial) && isDate(raw.remedial.date) ? { remedial: { date: raw.remedial.date, count: Number(raw.remedial.count) || 0 } } : {}),
+    ...(isObj(raw.errs) ? { errs: Object.fromEntries(Object.entries(raw.errs).filter(([, v]) => typeof v === 'number')) as Record<string, number> } : {}),
   };
 }
 
-const PROGRAM_KEYS: ProgramId[] = ['kali', 'tambah'];
+const PROGRAM_KEYS: ProgramId[] = ['kali', 'tambah', 'bagi'];
+
+function cleanKeys(raw: unknown): AccessKey[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const keys = raw
+    .filter((k) => isObj(k) && typeof k.code === 'string' && Array.isArray(k.programs))
+    .map((k) => ({ code: String(k.code), programs: (k.programs as unknown[]).filter((x): x is ProgramId => PROGRAM_KEYS.includes(x as ProgramId)), at: String(k.at ?? '') }));
+  return keys.length ? keys : undefined;
+}
 
 /** Bersihkan satu profil. Profil versi lama (data latihan langsung di profil) menjadi program Perkalian. */
 export function cleanProfile(raw: unknown): StoredProfile {
@@ -68,6 +77,7 @@ function cleanAccount(a: Record<string, any>): Account {
   return {
     v: 2,
     access: isObj(a.access) && typeof a.access.code === 'string' ? { code: a.access.code, at: String(a.access.at ?? '') } : null,
+    ...(cleanKeys(a.keys) ? { keys: cleanKeys(a.keys) } : {}),
     profiles: a.profiles.map(cleanProfile),
     settings: { sound: a.settings?.sound !== false },
     lastBackupAt: isDate(a.lastBackupAt) ? a.lastBackupAt : null,
@@ -105,17 +115,72 @@ export function backupDue(acc: Account, today: string): boolean {
   return diffDays(acc.lastBackupAt ?? acc.createdAt, today) >= BACKUP_REMIND_DAYS;
 }
 
-/* ---------- Kode akses ---------- */
+/* ---------- Kode akses per program + paket ---------- */
+
+/** Program yang dibuka kode versi lama (satu kode untuk paket Penjumlahan + Perkalian). */
+export const LEGACY_PROGRAMS: ProgramId[] = ['kali', 'tambah'];
+
+export interface AccessCode {
+  code: string;
+  programs: ProgramId[];
+}
 
 export interface AccessConfig {
+  /** Kode utama (paket lama: Perkalian + Penjumlahan). Dipertahankan untuk kompatibilitas. */
   code: string;
   /** true: pengguna yang pernah memasukkan kode lama tetap bisa masuk setelah kode diganti */
   keepOldUsers: boolean;
+  /** Semua kode yang berlaku. Jika kosong, hanya `code` (membuka Perkalian + Penjumlahan). */
+  codes?: AccessCode[];
 }
 
-export const checkCode = (input: string, cfg: AccessConfig): boolean => input.trim() === cfg.code;
+const configCodes = (cfg: AccessConfig): AccessCode[] => (cfg.codes?.length ? cfg.codes : [{ code: cfg.code, programs: LEGACY_PROGRAMS }]);
 
-export function accessValid(access: Account['access'], cfg: AccessConfig): boolean {
-  if (!access) return false;
-  return access.code === cfg.code || cfg.keepOldUsers;
+const uniq = (ids: ProgramId[]): ProgramId[] => PROGRAM_KEYS.filter((p) => ids.includes(p));
+
+/** Program yang dibuka sebuah kode menurut konfigurasi sekarang (kosong = kode tidak berlaku). */
+export function codePrograms(input: string, cfg: AccessConfig): ProgramId[] {
+  const code = input.trim();
+  return uniq(configCodes(cfg).filter((c) => c.code === code).flatMap((c) => c.programs));
+}
+
+/** Kode valid? (dipertahankan dari versi lama) */
+export const checkCode = (input: string, cfg: AccessConfig): boolean => codePrograms(input, cfg).length > 0;
+
+/**
+ * Program yang sudah terbuka di browser ini.
+ * - Kode yang masih berlaku: program menurut konfigurasi sekarang.
+ * - Kode yang sudah diganti: tetap berlaku jika keepOldUsers (dengan program saat kode dimasukkan).
+ * - Kode versi lama (`access`): dianggap paket lama, Perkalian + Penjumlahan.
+ */
+export function entitlements(acc: Pick<Account, 'access' | 'keys'>, cfg: AccessConfig): ProgramId[] {
+  const stored: AccessKey[] = [...(acc.access ? [{ code: acc.access.code, programs: LEGACY_PROGRAMS, at: acc.access.at }] : []), ...(acc.keys ?? [])];
+  const out: ProgramId[] = [];
+  for (const k of stored) {
+    const now = codePrograms(k.code, cfg);
+    if (now.length) out.push(...now);
+    else if (cfg.keepOldUsers) out.push(...k.programs);
+  }
+  return uniq(out);
+}
+
+/** Akses lama: boleh masuk aplikasi? (minimal satu program terbuka) */
+export function accessValid(access: Account['access'], cfg: AccessConfig, keys?: AccessKey[]): boolean {
+  return entitlements({ access, keys }, cfg).length > 0;
+}
+
+/** Simpan kode baru ke akun. Mengembalikan akun baru, atau null jika kode tidak berlaku. */
+export function addAccessCode(acc: Account, input: string, cfg: AccessConfig, today: string): Account | null {
+  const programs = codePrograms(input, cfg);
+  if (!programs.length) return null;
+  const code = input.trim();
+  const keys = [...(acc.keys ?? []).filter((k) => k.code !== code), { code, programs, at: today }];
+  return { ...acc, keys };
+}
+
+/** Gabungkan kode akses dua akun (dipakai saat memulihkan cadangan supaya akses tidak hilang). */
+export function mergeAccess(cur: Pick<Account, 'access' | 'keys'>, other: Pick<Account, 'access' | 'keys'>): Pick<Account, 'access' | 'keys'> {
+  const keys = [...(other.keys ?? [])];
+  for (const k of cur.keys ?? []) if (!keys.some((x) => x.code === k.code)) keys.push(k);
+  return { access: cur.access ?? other.access, ...(keys.length ? { keys } : {}) };
 }

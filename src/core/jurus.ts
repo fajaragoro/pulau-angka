@@ -17,11 +17,21 @@ export type Vis =
   /** Jalan angka. from = posisi awal, hops = lompatan (negatif = mundur). tap: anak mengetuk untuk melompat. */
   | { t: 'line'; from: number; hops: number[]; tap?: boolean; caption?: string }
   /** Jari tangan kiri dan kanan yang berdiri. */
-  | { t: 'hands'; l: number; r: number; caption?: string };
+  | { t: 'hands'; l: number; r: number; caption?: string }
+  /** Segitiga keluarga perkalian: a × b = a·b. hide = bagian yang ditutup "?" */
+  | { t: 'fam'; a: number; b: number; hide?: 'a' | 'b' | 'p' }
+  /** Pertanyaan kecil: anak mengetik jawabannya sendiri sebelum bisa lanjut. */
+  | { t: 'ask'; q: string; ans: string }
+  /**
+   * Contoh lembar kerja (bersusun, porogapit, pohon faktor) yang terisi bertahap.
+   * key + args membangun ulang soalnya; upto = banyak kotak yang sudah terisi;
+   * tap = anak mengetik sendiri kotak berikutnya sebelum bisa lanjut.
+   */
+  | { t: 'work'; key: string; args: number[]; upto: number; tap?: boolean };
 
-/** Langkah ini menunggu anak melakukan sesuatu dulu (geser bola / lompat) sebelum bisa lanjut. */
+/** Langkah ini menunggu anak melakukan sesuatu dulu (geser bola / lompat / mengetik) sebelum bisa lanjut. */
 export function isInteractive(v: Vis): boolean {
-  return (v.t === 'tf' && (!!v.move || !!v.remove)) || (v.t === 'line' && !!v.tap);
+  return (v.t === 'tf' && (!!v.move || !!v.remove)) || (v.t === 'line' && !!v.tap) || v.t === 'ask' || (v.t === 'work' && !!v.tap);
 }
 
 export interface JurusStep {

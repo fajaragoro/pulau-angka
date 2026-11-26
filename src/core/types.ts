@@ -6,8 +6,8 @@ import type { SessionPlan } from './session';
  */
 export type FactId = string;
 
-/** Program belajar: perkalian (kelas 3–6) atau penjumlahan & pengurangan (kelas 1–2). */
-export type ProgramId = 'kali' | 'tambah';
+/** Program belajar: perkalian (kelas 3–6), penjumlahan & pengurangan (kelas 1–2), pembagian & KPK-FPB (kelas 4–6). */
+export type ProgramId = 'kali' | 'tambah' | 'bagi';
 
 export type Status = 'untested' | 'wrong' | 'slow' | 'fluent' | 'mastered';
 /** Nilai satu jawaban tunggal (dipakai untuk peta tes awal/akhir). */
@@ -38,6 +38,8 @@ export interface AnswerLog {
   ms: number | null;
   d: string;
   src: Source;
+  /** Jenis kesalahan langkah (soal prosedur) */
+  e?: string[];
 }
 
 export interface Pending {
@@ -90,6 +92,8 @@ export interface Track {
   /** Sesi harian terakhir, supaya bisa diulang (remedial) di hari yang sama */
   lastPlan?: { date: string; plan: SessionPlan };
   remedial?: { date: string; count: number };
+  /** Hitungan jenis kesalahan langkah (soal prosedur), untuk Kartu Ingat & Rapor Guru */
+  errs?: Record<string, number>;
 }
 
 export interface ProfileMeta {
@@ -113,9 +117,19 @@ export interface Profile extends ProfileMeta, Track {
   program: ProgramId;
 }
 
+/** Satu kode akses yang pernah dimasukkan di browser ini, beserta program yang dibukanya saat itu. */
+export interface AccessKey {
+  code: string;
+  programs: ProgramId[];
+  at: string;
+}
+
 export interface Account {
   v: 2;
+  /** Kode akses versi lama (sebelum ada kode per program). Membuka Perkalian + Penjumlahan. */
   access: { code: string; at: string } | null;
+  /** Kode akses per program / paket (versi baru) */
+  keys?: AccessKey[];
   profiles: StoredProfile[];
   settings: { sound: boolean };
   lastBackupAt: string | null;
