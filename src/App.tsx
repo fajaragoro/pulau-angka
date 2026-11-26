@@ -61,7 +61,9 @@ export default function App() {
   // Tampilan profil untuk program yang sedang aktif (hanya program yang kodenya sudah dimasukkan).
   const activeProgram: ProgramId | null = stored ? (owned.includes(stored.program) ? stored.program : (PROGRAM_IDS.find((id) => programAllowed(stored, id, owned)) ?? null)) : null;
   const profile = useMemo(() => (stored && activeProgram ? toView(stored, activeProgram) : null), [stored, activeProgram]);
-  const programs = stored ? PROGRAM_IDS.filter((id) => programAllowed(stored, id, owned)) : [];
+  // Pemilih program di beranda anak hanya muncul jika Pembagian terbuka (tampilan pembeli lama tidak berubah).
+  const allowed = stored ? PROGRAM_IDS.filter((id) => programAllowed(stored, id, owned)) : [];
+  const programs = allowed.includes('bagi') ? allowed : [];
   const switchProgram = (id: ProgramId) => stored && update((a) => ({ ...a, profiles: a.profiles.map((sp) => (sp.id === stored.id ? { ...sp, program: id } : sp)) }));
 
   useEffect(() => {

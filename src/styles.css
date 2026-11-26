@@ -236,3 +236,4 @@ ul.clean li { margin: 3px 0; }
   .ws-grid { --ws: 38px; font-size: 1.6rem; }
   .ws-lines { font-size: 1.3rem; }
 }
+.topbar .badge { white-space: normal; text-align: center; line-height: 1.25; }

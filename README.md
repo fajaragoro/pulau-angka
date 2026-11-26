@@ -1,7 +1,8 @@
 # Pulau Angka
 
-Aplikasi web "Pulau Angka": program 30 hari, maksimal 3 menit sehari, untuk anak SD kelas 1–6.
-Satu paket berisi dua program: **Penjumlahan & Pengurangan sampai 20** (kelas 1–2) dan **Perkalian 1–10** (kelas 3–6).
+Aplikasi web "Pulau Angka": program 30 hari untuk anak SD kelas 1–6. Tiga program dalam satu aplikasi:
+**Penjumlahan & Pengurangan sampai 20** (kelas 1–2) dan **Perkalian 1–10** (kelas 3–6) — satu paket, kode lama —
+serta **Pembagian & KPK-FPB** (kelas 5–6, bisa kelas 4), dijual terpisah dengan kodenya sendiri.
 Aplikasi statis (tanpa backend), semua data anak tersimpan di browser (IndexedDB), bisa dipasang sebagai PWA dan jalan offline.
 
 ## Menjalankan
@@ -17,7 +18,11 @@ npm run build    # hasil di folder dist/
 
 | Variabel | Fungsi |
 | --- | --- |
-| `VITE_ACCESS_CODE` | Kode akses yang berlaku (default `3016`). |
+| `VITE_ACCESS_CODE` | Kode lama: membuka Penjumlahan + Perkalian (default `3016`). |
+| `VITE_CODE_BAGI` | Kode program Pembagian & KPK-FPB (default `5024`). |
+| `VITE_CODE_PAKET` | Kode paket: membuka semua program (default `7350`). |
+| `VITE_PRICE_BAGI`, `VITE_PAYMENT_URL_BAGI` | Harga & link bayar Pembagian (placeholder; link kosong = `VITE_PAYMENT_URL`). |
+| `VITE_PRICE_PAKET`, `VITE_PAYMENT_URL_PAKET` | Harga & link bayar paket (placeholder). |
 | `VITE_KEEP_OLD_USERS` | `true`: pengguna lama tetap masuk setelah kode diganti. `false`: semua diminta kode baru. |
 | `VITE_PAYMENT_URL` | Link halaman pembayaran (Mayar/Lynk/Scalev). |
 | `VITE_CF_ANALYTICS_TOKEN` | Token Cloudflare Web Analytics; kosong = analytics mati. |
@@ -46,6 +51,26 @@ Settings → Environment variables, lalu deploy ulang.
   Penjumlahan selesai. Tiap profil menyimpan progres terpisah per program (`StoredProfile.tracks`).
 - Data dari versi lama (tanpa program) otomatis dipindah ke program Perkalian saat aplikasi dibuka.
 - Definisi program ada di `src/core/programs/` (`kali.ts`, `tambah.ts`); modul baru cukup menambah satu `Program`.
+
+## Kode akses per program
+
+- Satu browser boleh memasukkan beberapa kode; semuanya tersimpan di `Account.keys`. Data versi lama (`Account.access`)
+  tetap dibaca sebagai Penjumlahan + Perkalian, jadi pembeli lama tidak kehilangan akses atau progres.
+- Kode tambahan dimasukkan di Area Orang Tua (di balik parent gate). Penawaran program yang belum dibeli juga hanya
+  ada di sana; alur anak hanya menampilkan program yang sudah terbuka.
+- `VITE_KEEP_OLD_USERS=true`: kode yang sudah diganti tetap berlaku dengan program saat kode itu dimasukkan.
+
+## Program Pembagian & KPK-FPB
+
+- Demo gratis khusus: `/?program=bagi` (pilihan kelas 5–6). Beranda biasa tidak berubah.
+- Hook: 100 soal pembagian dasar → **tinggal 15 keluarga** (25 soal inti), dibuktikan di `src/core/bagi.test.ts`.
+- Sesi harian maksimal **5 menit** (program lama tetap 3 menit). Lancar fakta ≤ 4 detik.
+- Pulau 1–2: pembagian lewat keluarga perkalian + pembagian bersisa. Pulau 3: perkalian bersusun & porogapit.
+  Pulau 4: faktor, kelipatan, prima, pohon faktor, FPB, KPK, soal cerita. Hari 29–30: tes akhir (format tes awal).
+- Soal prosedur memakai kunci keterampilan (`#p31` dll.) dan lembar kerja (`src/core/work.ts`): anak mengisi kotak per
+  langkah; kesalahan dikenali per jenis (lupa simpan, salah turunkan, lupa 0, KPK/FPB tertukar, ...) untuk Kartu Ingat
+  dan Rapor Guru. "Hafal" untuk fakta dasar, "terampil" untuk prosedur.
+- Mesinnya generik (`Program.skills`, `Program.work`, `capMs`): program baru (mis. Pecahan) cukup menambah satu config.
 
 ## Struktur
 
