@@ -102,7 +102,7 @@ export function Kantin({ p, onBack }: { p: Profile; onBack: () => void }) {
         <div className="card stack">
           <Scene color={p.color} />
           <p>
-            Bel istirahat berbunyi! {p.name} pergi ke kantin membawa uang jajan. Ada {KANTIN_MAX} soal cerita yang makin lama makin menantang: {P.id === 'tambah' ? 'menjumlah harga jajan, menghitung kembalian, dan "kurang berapa"' : 'perkalian, pembagian, dan kembalian'}, pakai hafalan yang sudah kamu punya.
+            Bel istirahat berbunyi! {p.name} pergi ke kantin membawa uang jajan. Ada {KANTIN_MAX} soal cerita yang makin lama makin menantang: {P.id === 'tambah' ? 'menjumlah harga jajan, menghitung kembalian, dan "kurang berapa"' : P.id === 'bagi' ? 'bagi rata, patungan, sisa uang, dan jadwal yang pakai KPK-FPB' : 'perkalian, pembagian, dan kembalian'}, pakai hafalan yang sudah kamu punya.
           </p>
           <p className="small muted">Tidak diburu waktu. Baca pelan-pelan, hitung, lalu tekan Jawab.</p>
         </div>

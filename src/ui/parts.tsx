@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useId, useMemo, useState } from 'react';
 import type { FactId } from '../core/types';
-import { CORE_FACTS, answerOf } from '../core/facts';
+import { CORE_FACTS, answerOf, fid, parseFact } from '../core/facts';
 import type { Program } from '../core/program';
 import { KALI, TAMBAH } from '../core/programs';
 import type { CellColor } from '../core/progress';
@@ -125,8 +125,14 @@ export function GeoCreature({ shape, pattern, top, color, gold, locked, size = 9
 /** Makhluk bandel untuk satu fakta inti (deterministik per fakta). */
 export function Creature({ fact, gold, locked, size, className }: { fact: FactId; gold?: boolean; locked?: boolean; size?: number; className?: string }) {
   // Makhluk penjumlahan memakai pola berbeda dari makhluk perkalian.
+  // Makhluk pembagian = makhluk keluarga perkaliannya (56 : 8 ↔ 7 × 8), hanya "terbalik".
   const t = TAMBAH.core.indexOf(fact);
-  const i = t >= 0 ? t + 7 : Math.max(0, CORE_FACTS.indexOf(fact));
+  let key = fact;
+  if (fact.includes(':')) {
+    const [p, d] = parseFact(fact);
+    key = fid(d, p / d);
+  }
+  const i = t >= 0 ? t + 7 : Math.max(0, CORE_FACTS.indexOf(key));
   return <GeoCreature shape={i % 6} pattern={(i * 2 + 1) % 5} top={i % 3} color={BODY[(i * 5 + 2) % 6]} gold={gold} locked={locked} size={size} className={className} />;
 }
 
@@ -165,7 +171,7 @@ export function MapGrid({ color, numbers, big, prog = KALI }: { color: (f: FactI
       const c = color(f);
       cells.push(
         <i key={`${a}-${b}`} className={c === 'gray' ? '' : c}>
-          {numbers ? answerOf(f) : ''}
+          {numbers ? (prog.cellText?.(a, b) ?? answerOf(f)) : ''}
         </i>,
       );
     }
@@ -233,12 +239,43 @@ export function ShrinkGrid({ stage, prog = KALI, labels }: { stage: number; prog
       const cls = gonePrev || (last && goneNow) ? 'gone' : goneNow ? 'green' : last ? 'keep' : '';
       cells.push(
         <i key={`${a}-${b}`} className={cls}>
-          {answerOf(prog.cell(a, b))}
+          {prog.cellText?.(a, b) ?? answerOf(prog.cell(a, b))}
         </i>,
       );
     }
   }
   return <div className={'map big' + (labels ? ' labeled' : '')}>{cells}</div>;
+}
+
+/* ---------- Peta keterampilan (soal prosedur) ---------- */
+
+export interface SkillMapRow {
+  id: string;
+  name: string;
+  color: CellColor;
+  /** Kolom kedua (mis. tes awal) untuk perbandingan sebelum vs sesudah */
+  before?: CellColor;
+}
+
+export function SkillMap({ rows, beforeLabel, nowLabel = 'Sekarang' }: { rows: SkillMapRow[]; beforeLabel?: string; nowLabel?: string }) {
+  return (
+    <div className="skillmap" role="table" aria-label="Peta keterampilan">
+      {beforeLabel && (
+        <div className="sk small" style={{ fontWeight: 600 }}>
+          <span>Keterampilan</span>
+          <span>{beforeLabel}</span>
+          <span>{nowLabel}</span>
+        </div>
+      )}
+      {rows.map((r) => (
+        <div key={r.id} className="sk" role="row">
+          <span>{r.name}</span>
+          {beforeLabel ? <i className={'dot ' + (r.before ?? 'gray')} aria-label={`${beforeLabel}: ${r.before ?? 'belum'}`} /> : <span />}
+          <i className={'dot ' + r.color} aria-label={`${nowLabel}: ${r.color}`} />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /* ---------- Keypad ---------- */

@@ -1,14 +1,14 @@
 import { useMemo } from 'react';
-import type { Profile } from '../core/types';
+import type { Profile, ProgramId } from '../core/types';
 import { factLabel } from '../core/facts';
 import { getFact } from '../core/mastery';
-import { TOTAL_DAYS, coreIntroduced } from '../core/program';
-import { progOf } from '../core/programs';
-import { MAX_SESSIONS_PER_DAY, STAGE_NAMES, type Summary, canPlayToday, counts, currentStreak, dailyDone, sessionsLeft, growthStage, mapColor, programDone } from '../core/progress';
+import { TOTAL_DAYS, capOf, coreIntroduced } from '../core/program';
+import { PROGRAMS, progOf } from '../core/programs';
+import { MAX_SESSIONS_PER_DAY, STAGE_NAMES, type Summary, canPlayToday, counts, currentStreak, dailyDone, gradeColor, sessionsLeft, growthStage, mapColor, programDone } from '../core/progress';
 import { BONUS_PER_DAY, BONUS_TITLES, type BonusMode, type SessionAnswer, type SessionPlan, bonusLeft, bonusOpen, bonusPool, buildDailyPlan, islandName, kantinOpen, remedialLeft } from '../core/session';
 import { backupDue } from '../core/backup';
 import { todayStr } from '../core/util';
-import { Avatar, Creature, Header, Legend, MapGrid } from './parts';
+import { Avatar, Creature, Header, Legend, MapGrid, SkillMap } from './parts';
 import { SessionRunner } from './Session';
 import { JourneyMap } from './Journey';
 import { useStore } from './store';
@@ -37,8 +37,30 @@ export function CreatureShelf({ p }: { p: Profile }) {
   );
 }
 
+/** Peta keterampilan (soal prosedur) untuk program yang punya keterampilan. */
+export function SkillCard({ p, compare }: { p: Profile; compare?: boolean }) {
+  const P = progOf(p);
+  if (!P.skills?.length) return null;
+  const c = P.skills.filter((s) => getFact(p, s.id).status === 'mastered').length;
+  return (
+    <div className="card stack">
+      <div className="row between">
+        <h3>Peta Keterampilan</h3>
+        <span className="small">
+          <b>{c}</b>/{P.skills.length} terampil
+        </span>
+      </div>
+      <SkillMap rows={P.skills.map((s) => ({ id: s.id, name: s.name, color: mapColor(p, s.id), before: gradeColor(p.progress.baseline[s.id]) }))} beforeLabel={compare ? 'Tes awal' : undefined} />
+      <p className="small muted">Hijau = benar tanpa salah langkah dalam batas waktunya. Biru = jurusnya sudah dipelajari. "Terampil" = hijau di 3 hari berbeda.</p>
+    </div>
+  );
+}
+
 interface HomeProps {
   p: Profile;
+  /** Program yang bisa dipilih anak ini (sudah dibeli & sesuai kelas) */
+  programs?: ProgramId[];
+  onProgram?: (id: ProgramId) => void;
   onPlay: () => void;
   onBonus: () => void;
   onReport: () => void;
@@ -52,7 +74,7 @@ interface HomeProps {
   onParent: () => void;
 }
 
-export function ProfileHome({ p, onPlay, onBonus, onReport, onCert, onReplay, onKantin, onDay, onNextProgram, onSwitch, onParent }: HomeProps) {
+export function ProfileHome({ p, programs = [], onProgram, onPlay, onBonus, onReport, onCert, onReplay, onKantin, onDay, onNextProgram, onSwitch, onParent }: HomeProps) {
   const { account } = useStore();
   const today = todayStr();
   const pr = p.progress;
@@ -79,6 +101,16 @@ export function ProfileHome({ p, onPlay, onBonus, onReport, onCert, onReplay, on
           ★ {streak} hari
         </span>
       </div>
+
+      {programs.length > 1 && onProgram && (
+        <div className="row wrap" role="group" aria-label="Pilih program">
+          {programs.map((id) => (
+            <button key={id} className={'chip' + (p.program === id ? ' on' : '')} style={{ padding: '0 14px', fontSize: '1rem' }} aria-pressed={p.program === id} onClick={() => onProgram(id)}>
+              {PROGRAMS[id].name}
+            </button>
+          ))}
+        </div>
+      )}
 
       {backupDue(account, today) && (
         <button className="banner" style={{ textAlign: 'left', cursor: 'pointer', font: 'inherit' }} onClick={onParent}>
@@ -120,7 +152,7 @@ export function ProfileHome({ p, onPlay, onBonus, onReport, onCert, onReplay, on
             <h2>{plan!.title}</h2>
             {!dailyDone(p, today) ? (
               <button className="btn sun" onClick={onPlay}>
-                Main hari ini (3 menit)
+                Main hari ini ({Math.round(capOf(progOf(p)) / 60000)} menit)
               </button>
             ) : can ? (
               <>
@@ -162,12 +194,14 @@ export function ProfileHome({ p, onPlay, onBonus, onReport, onCert, onReplay, on
         </div>
         <MapGrid prog={progOf(p)} color={(f) => mapColor(p, f)} />
         <Legend />
-        {progOf(p).extra.length > 0 && c.extraSeen > 0 && (
+        {progOf(p).id === 'tambah' && c.extraSeen > 0 && (
           <p className="small">
             Pengurangan: <b>{c.extraFluent}</b> lancar dari {c.extraSeen} yang sudah dilatih.
           </p>
         )}
       </div>
+
+      <SkillCard p={p} />
 
       <div className="card stack">
         <div className="row between">
@@ -244,7 +278,7 @@ export function DailySession({ p, replay, onFinish, onQuit }: { p: Profile; repl
                 ? 'Jurusnya sudah kamu pelajari. Sekarang tes awal: jawab sebisamu, tidak apa-apa kalau belum tahu. Setelah itu latihan.'
                 : KIND_INTRO[plan.kind]}
           </p>
-          {test && <p className="small">Di bagian tes, tiap soal punya waktu 6 detik. Tidak tahu? Tekan Lewati. Tidak apa-apa salah.</p>}
+          {test && (progOf(p).skills ? <p className="small">Di bagian tes, soal punya batas waktu (soal bersusun lebih lama). Tidak tahu? Tekan Lewati atau Belum tahu. Tidak apa-apa salah.</p> : <p className="small">Di bagian tes, tiap soal punya waktu 6 detik. Tidak tahu? Tekan Lewati. Tidak apa-apa salah.</p>)}
           {plan.newFacts.length > 0 && (
             <div className="row" style={{ justifyContent: 'center' }}>
               {plan.newFacts.map((f) => (
@@ -374,7 +408,7 @@ export function BonusMenu({ p, onPick, onBack }: { p: Profile; onPick: (m: Bonus
               <h3>{BONUS_TITLES[m]}</h3>
               {m === 'kilat' && p.bonus.bestKilat > 0 && <span className="badge good">Rekor {p.bonus.bestKilat}</span>}
             </div>
-            <p className="small">{empty ? BONUS_EMPTY[m] : BONUS_DESC[m]}</p>
+            <p className="small">{empty ? (m === 'revans' ? `Makhluk bandel pertama muncul di Hari ${progOf(p).days.find((d) => d.newFacts)?.day ?? 8}.` : BONUS_EMPTY[m]) : BONUS_DESC[m]}</p>
             <button className="btn sea" disabled={empty || left === 0} onClick={() => onPick(m)}>
               Main 60 detik
             </button>

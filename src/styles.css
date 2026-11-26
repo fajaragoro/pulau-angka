@@ -204,3 +204,35 @@ ul.clean li { margin: 3px 0; }
   .question .expr { font-size: 2.6rem; }
   .key { min-height: 52px; }
 }
+
+/* Lembar kerja bersusun (program Pembagian) */
+.ws { --ws: 44px; }
+.ws-prompt { font-family: var(--display); font-size: 1.25rem; opacity: 0.75; margin-bottom: 6px; }
+.ws-text { text-align: left; font-weight: 500; margin: 0 0 10px; }
+.ws-grid { --ws: 44px; display: grid; justify-content: center; font-family: var(--display); font-size: 1.9rem; margin: 4px auto; }
+.ws-slot { width: var(--ws); height: var(--ws); display: flex; align-items: center; justify-content: center; position: relative; box-sizing: border-box; }
+.ws-slot.u { border-bottom: 3px solid var(--ink); }
+.ws-slot.l { border-left: 3px solid var(--ink); border-top-left-radius: 14px; }
+.ws-slot.op { color: var(--sea); }
+.ws-cell { display: inline-flex; align-items: center; justify-content: center; min-width: calc(var(--ws) - 8px); height: calc(var(--ws) - 8px); border: 2.5px dashed rgba(29, 42, 68, 0.55); border-radius: 9px; background: var(--sand); font-family: var(--display); line-height: 1; box-sizing: border-box; padding: 0 4px; }
+.ws-cell.small { min-width: 26px; height: 26px; font-size: 1rem; border-radius: 7px; }
+.ws-cell.active { border: 3px solid var(--coral); background: #fff; box-shadow: 0 0 0 3px rgba(255, 107, 74, 0.25); }
+.ws-cell.filled { border-color: transparent; background: transparent; }
+.ws-cell.fixed { color: #8c8370; }
+.ws-cell.fixing { color: var(--sea); }
+.ws-cell.bad { background: var(--bad); color: #fff; border-color: var(--bad); animation: shake 0.35s; }
+.ws-lines { display: flex; flex-direction: column; gap: 10px; font-family: var(--display); font-size: 1.55rem; align-items: center; }
+.ws-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.ws-line .ws-cell { height: 50px; font-size: 1.6rem; }
+.question.ws.ok { background: #e9f7ef; }
+.skillmap { display: grid; gap: 6px; }
+.skillmap .sk { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; font-size: 0.86rem; }
+.skillmap .dot { width: 18px; height: 18px; border-radius: 5px; border: 2px solid var(--ink); background: var(--gray); }
+.skillmap .dot.green { background: var(--good); }
+.skillmap .dot.yellow { background: var(--sun); }
+.skillmap .dot.red { background: var(--bad); }
+.skillmap .dot.blue { background: var(--blue); }
+@media (max-width: 380px) {
+  .ws-grid { --ws: 38px; font-size: 1.6rem; }
+  .ws-lines { font-size: 1.3rem; }
+}

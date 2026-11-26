@@ -71,22 +71,28 @@ export async function renderReportPng(p: Profile, r: Report): Promise<Blob> {
   const M = 60;
   const big = document.createElement('canvas');
   big.width = W;
-  big.height = 3200;
+  big.height = 4400;
   const ctx = big.getContext('2d')!;
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, W, big.height);
 
+  ctx.font = `400 26px ${BODY}`;
+  const longCap = ctx.measureText(r.capaian).width > W - M * 2;
+  const headH = longCap ? 236 : 190;
   ctx.fillStyle = C.sea;
-  ctx.fillRect(0, 0, W, 190);
+  ctx.fillRect(0, 0, W, headH);
   ctx.fillStyle = '#fff';
   ctx.textBaseline = 'alphabetic';
   ctx.font = `54px ${DISPLAY}`;
   ctx.fillText(r.isFinal ? 'RAPOR AKHIR — PULAU ANGKA' : 'RAPOR GURU — PULAU ANGKA', M, 90);
   ctx.font = `400 26px ${BODY}`;
-  ctx.fillText(`Laporan Perkembangan Hafalan ${r.program === 'Perkalian' ? 'Perkalian 1–10' : 'Penjumlahan & Pengurangan sampai 20'}`, M, 136);
-  ctx.fillText(r.capaian, M, 170);
+  ctx.fillText(`Laporan Perkembangan ${r.skills.length ? '' : 'Hafalan '}${r.title}`, M, 136);
+  if (longCap) {
+    ctx.font = `400 20px ${BODY}`;
+    wrap(ctx, r.capaian, M, 168, W - M * 2, 26);
+  } else ctx.fillText(r.capaian, M, 170);
 
-  let y = 250;
+  let y = headH + 60;
   ctx.fillStyle = C.ink;
   const idRows: [string, string][] = [
     ['Nama', r.name],
@@ -161,6 +167,26 @@ export async function renderReportPng(p: Profile, r: Report): Promise<Blob> {
     y += 34;
     ctx.font = `400 23px ${BODY}`;
     y = wrap(ctx, m.note, M, y, W - M * 2, 32) + 18;
+  }
+
+  if (r.skills.length) {
+    y += 10;
+    ctx.font = `34px ${DISPLAY}`;
+    ctx.fillStyle = C.ink;
+    ctx.fillText('Peta keterampilan (tes awal → sekarang)', M, y);
+    y += 40;
+    const word = (g?: string) => (g === 'fluent' ? 'lancar' : g === 'slow' ? 'lambat' : g === 'wrong' ? 'belum tepat' : 'belum dites');
+    for (const s of r.skills) {
+      ctx.font = `400 23px ${BODY}`;
+      ctx.fillText(`${s.name}: ${word(s.before)} → ${s.status}`, M, y);
+      y += 32;
+    }
+    if (r.errNotes.length) {
+      y += 8;
+      ctx.font = `600 23px ${BODY}`;
+      y = wrap(ctx, `Kesalahan langkah yang paling sering: ${r.errNotes.map((e) => `${e.name} (${e.count}×)`).join(', ')}.`, M, y, W - M * 2, 32);
+    }
+    y += 20;
   }
 
   y += 10;

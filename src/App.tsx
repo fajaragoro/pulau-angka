@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ProgramId } from './core/types';
-import { accessValid } from './core/backup';
+import { entitlements } from './core/backup';
 import { type Summary, applySession, programAllowed, toView } from './core/progress';
+import { PROGRAM_IDS } from './core/programs';
 import { type BonusMode, type SessionAnswer, type SessionPlan, buildBonusPlan, buildReplayPlan } from './core/session';
 import { todayStr } from './core/util';
 import { ACCESS } from './config';
@@ -25,6 +26,15 @@ type Route =
   | { n: 'report'; from: 'phome' | 'parent' | 'cert'; program?: ProgramId }
   | { n: 'privacy'; back: Route };
 
+/** Link khusus demo program, mis. /?program=bagi (untuk iklan & landing page Pembagian). */
+function urlProgram(): ProgramId | undefined {
+  try {
+    return new URLSearchParams(window.location.search).get('program') === 'bagi' ? 'bagi' : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function loadKid(): DemoKid | null {
   try {
     const raw = flags.get('demo_kid');
@@ -36,14 +46,23 @@ function loadKid(): DemoKid | null {
 
 export default function App() {
   const { account, update, updateProfile } = useStore();
-  const hasAccess = accessValid(account.access, ACCESS);
+  const owned = useMemo(() => entitlements(account, ACCESS), [account]);
+  const hasAccess = owned.length > 0;
+  const [demoProgram] = useState(urlProgram);
   const [route, setRoute] = useState<Route>({ n: hasAccess ? 'profiles' : 'home' });
-  const [kid, setKid] = useState<DemoKid | null>(loadKid);
+  const [kid, setKid] = useState<DemoKid | null>(() => {
+    const k = loadKid();
+    // Demo dari link khusus program: data demo program lain tidak dipakai ulang.
+    return k && (k.program ?? undefined) === demoProgram ? k : null;
+  });
   const [pid, setPid] = useState<string | null>(null);
   const [gate, setGate] = useState<Route | null>(null);
   const stored = account.profiles.find((p) => p.id === pid) ?? null;
-  // Tampilan profil untuk program yang sedang aktif.
-  const profile = useMemo(() => (stored ? toView(stored) : null), [stored]);
+  // Tampilan profil untuk program yang sedang aktif (hanya program yang kodenya sudah dimasukkan).
+  const activeProgram: ProgramId | null = stored ? (owned.includes(stored.program) ? stored.program : (PROGRAM_IDS.find((id) => programAllowed(stored, id, owned)) ?? null)) : null;
+  const profile = useMemo(() => (stored && activeProgram ? toView(stored, activeProgram) : null), [stored, activeProgram]);
+  const programs = stored ? PROGRAM_IDS.filter((id) => programAllowed(stored, id, owned)) : [];
+  const switchProgram = (id: ProgramId) => stored && update((a) => ({ ...a, profiles: a.profiles.map((sp) => (sp.id === stored.id ? { ...sp, program: id } : sp)) }));
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -78,6 +97,7 @@ export default function App() {
       screen = (
         <Home
           initial={kid}
+          program={demoProgram}
           onCode={toCode}
           onPrivacy={() => setRoute({ n: 'privacy', back: route })}
           onStart={(k) => {
@@ -137,7 +157,7 @@ export default function App() {
     } else {
       switch (route.n) {
         case 'phome':
-          screen = <ProfileHome p={profile} onPlay={() => go('session')} onBonus={() => go('bonus')} onReport={() => setRoute({ n: 'report', from: 'phome' })} onCert={() => go('cert')} onReplay={startReplay} onKantin={() => go('kantin')} onDay={(day) => setRoute({ n: 'day', day })} onNextProgram={stored && profile.program === 'tambah' && programAllowed(stored, 'kali') ? () => update((a) => ({ ...a, profiles: a.profiles.map((sp) => (sp.id === stored.id ? { ...sp, program: 'kali' } : sp)) })) : undefined} onSwitch={() => go('profiles')} onParent={() => setGate({ n: 'parent' })} />;
+          screen = <ProfileHome p={profile} programs={programs} onProgram={switchProgram} onPlay={() => go('session')} onBonus={() => go('bonus')} onReport={() => setRoute({ n: 'report', from: 'phome' })} onCert={() => go('cert')} onReplay={startReplay} onKantin={() => go('kantin')} onDay={(day) => setRoute({ n: 'day', day })} onNextProgram={stored && profile.program === 'tambah' && programAllowed(stored, 'kali', owned) ? () => switchProgram('kali') : undefined} onSwitch={() => go('profiles')} onParent={() => setGate({ n: 'parent' })} />;
           break;
         case 'session':
           screen = <DailySession key={profile.progress.sessionsDone} p={profile} onFinish={finishSession} onQuit={() => go('phome')} />;

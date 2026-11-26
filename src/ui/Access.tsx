@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { ProgramId, StoredProfile } from '../core/types';
 import { MAX_PROFILES } from '../core/types';
-import { checkCode } from '../core/backup';
+import { addAccessCode, entitlements } from '../core/backup';
 import { AVATAR_COLORS, growthStage, newProfile, programAllowed, programDone, toStored, toView } from '../core/progress';
-import { PROGRAMS, PROGRAM_IDS, defaultProgram } from '../core/programs';
+import { PROGRAMS, PROGRAM_IDS, defaultProgramFor } from '../core/programs';
 import { todayStr } from '../core/util';
 import { ACCESS } from '../config';
 import { requestPersist } from '../storage/db';
@@ -12,8 +12,14 @@ import { useStore } from './store';
 import { sfx } from './sound';
 import type { DemoKid } from './Demo';
 
-export function CodeEntry({ onOk, onBack }: { onOk: () => void; onBack: () => void }) {
-  const { update } = useStore();
+/** Nama program untuk pesan, mis. "Penjumlahan, Perkalian, dan Pembagian". */
+export function programNames(ids: ProgramId[]): string {
+  const names = PROGRAM_IDS.filter((id) => ids.includes(id)).map((id) => PROGRAMS[id].name);
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} dan ${names.at(-1)}`;
+}
+
+export function CodeEntry({ onOk, onBack, title = 'Masukkan kode akses', embedded }: { onOk: (programs: ProgramId[]) => void; onBack: () => void; title?: string; embedded?: boolean }) {
+  const { account, update } = useStore();
   const [code, setCode] = useState('');
   const [err, setErr] = useState(false);
   const digit = (d: string) => {
@@ -22,11 +28,13 @@ export function CodeEntry({ onOk, onBack }: { onOk: () => void; onBack: () => vo
     setErr(false);
     setCode(next);
     if (next.length === 4) {
-      if (checkCode(next, ACCESS)) {
+      const acc = addAccessCode(account, next, ACCESS, todayStr());
+      if (acc) {
         sfx('win');
-        update((a) => ({ ...a, access: { code: next, at: todayStr() } }));
+        const before = entitlements(account, ACCESS);
+        update((a) => addAccessCode(a, next, ACCESS, todayStr()) ?? a);
         requestPersist();
-        onOk();
+        onOk(entitlements(acc, ACCESS).filter((p) => !before.includes(p)));
       } else {
         sfx('no');
         setErr(true);
@@ -36,8 +44,8 @@ export function CodeEntry({ onOk, onBack }: { onOk: () => void; onBack: () => vo
   };
   return (
     <div className="stack">
-      <Header title="Masukkan kode akses" onBack={onBack} />
-      <p>Ketik 4 angka kode akses yang Anda terima setelah pembelian. Cukup sekali; setelah itu tersimpan di perangkat ini.</p>
+      {embedded ? <h3>{title}</h3> : <Header title={title} onBack={onBack} />}
+      <p>Ketik 4 angka kode akses yang Anda terima setelah pembelian. Cukup sekali; setelah itu tersimpan di perangkat ini. Punya lebih dari satu kode? Masukkan satu per satu.</p>
       <div className={'codeboxes' + (err ? ' err' : '')} aria-label="Kode akses">
         {[0, 1, 2, 3].map((i) => (
           <span key={i}>{code[i] ?? ''}</span>
@@ -45,22 +53,33 @@ export function CodeEntry({ onOk, onBack }: { onOk: () => void; onBack: () => vo
       </div>
       <div style={{ minHeight: 48 }}>{err && <div className="banner bad">Kode belum tepat. Cek lagi pesan yang Anda terima setelah membayar.</div>}</div>
       <Keypad onDigit={digit} onDelete={() => setCode(code.slice(0, -1))} />
+      {embedded && (
+        <button className="link" onClick={onBack}>
+          Batal
+        </button>
+      )}
     </div>
   );
 }
 
 type FormValues = { name: string; grade: number; color: string; shape: number; program: ProgramId };
 
+const BLURB: Record<string, string> = { tambah: 'tambah & kurang sampai 20 (kelas 1–2)', kali: 'perkalian 1–10 (kelas 3–6)' };
+
 function ProfileForm({ profile, hint, onSave, onCancel, onDelete }: { profile: StoredProfile | null; hint: DemoKid | null; onSave: (v: FormValues) => void; onCancel: () => void; onDelete?: () => void }) {
+  const { account } = useStore();
+  const owned = entitlements(account, ACCESS);
   const [name, setName] = useState(profile?.name ?? hint?.name ?? '');
   const [grade, setGrade] = useState<number | null>(profile?.grade ?? hint?.grade ?? null);
   const [color, setColor] = useState(profile?.color ?? AVATAR_COLORS[0]);
   const [shape, setShape] = useState(profile?.shape ?? 0);
-  const [program, setProgram] = useState<ProgramId | null>(profile?.program ?? null);
+  const [program, setProgram] = useState<ProgramId | null>(profile?.program ?? hint?.program ?? null);
   const [confirm, setConfirm] = useState<'no' | 'gate' | 'ask'>('no');
   const tracks = profile?.tracks ?? {};
   // Program mengikuti kelas sampai orang tua memilih sendiri.
-  const prog: ProgramId | null = grade === null ? null : program && programAllowed({ grade, tracks }, program) ? program : defaultProgram(grade);
+  const fallback = grade === null ? null : defaultProgramFor(grade, owned);
+  const prog: ProgramId | null =
+    grade === null ? null : program && programAllowed({ grade, tracks }, program, owned) ? program : fallback && programAllowed({ grade, tracks }, fallback, owned) ? fallback : null;
   const ready = name.trim().length > 0 && grade !== null && prog !== null;
   return (
     <div className="stack">
@@ -89,19 +108,21 @@ function ProfileForm({ profile, hint, onSave, onCancel, onDelete }: { profile: S
           <div>
             <span className="lbl">Program</span>
             <div className="stack" style={{ gap: 8 }}>
-              {PROGRAM_IDS.map((id) => {
-                const ok = programAllowed({ grade, tracks }, id);
+              {PROGRAM_IDS.filter((id) => owned.includes(id)).map((id) => {
+                const ok = programAllowed({ grade, tracks }, id, owned);
                 const P = PROGRAMS[id];
                 return (
                   <button key={id} className={'chip' + (prog === id ? ' on' : '')} style={{ justifyContent: 'flex-start', padding: '8px 12px', textAlign: 'left', fontSize: '1rem' }} disabled={!ok} aria-pressed={prog === id} onClick={() => setProgram(id)}>
                     <span>
-                      {P.name} <span className="small" style={{ fontFamily: 'var(--body)' }}>· {id === 'tambah' ? 'tambah & kurang sampai 20 (kelas 1–2)' : 'perkalian 1–10 (kelas 3–6)'}</span>
+                      {P.name} <span className="small" style={{ fontFamily: 'var(--body)' }}>· {P.blurb ?? BLURB[id]}</span>
                     </span>
                   </button>
                 );
               })}
             </div>
-            {grade <= 2 && <p className="small muted" style={{ marginTop: 6 }}>Perkalian terbuka setelah 30 hari Penjumlahan selesai.</p>}
+            {grade <= 2 && owned.includes('kali') && <p className="small muted" style={{ marginTop: 6 }}>Perkalian terbuka setelah 30 hari Penjumlahan selesai.</p>}
+            {grade <= 3 && owned.includes('bagi') && <p className="small muted" style={{ marginTop: 6 }}>Pembagian & KPK-FPB untuk kelas 4–6.</p>}
+            {prog === null && <div className="banner">Belum ada program untuk kelas {grade} dengan kode yang sudah dimasukkan.</div>}
           </div>
         )}
         <div>
@@ -188,14 +209,18 @@ export function Profiles({ hint, onPick, onParent }: { hint: DemoKid | null; onP
     <div className="stack">
       <h1 className="center">Siapa yang main?</h1>
       {profiles.length === 0 && <p className="center">Kode akses diterima. Buat profil anak pertama (maksimal {MAX_PROFILES} profil).</p>}
-      {profiles.map((sp) => toView(sp)).map((p) => (
+      {profiles.map((sp) => {
+        const owned = entitlements(account, ACCESS);
+        const prog = owned.includes(sp.program) ? sp.program : PROGRAM_IDS.find((id) => programAllowed(sp, id, owned));
+        return { p: toView(sp, prog ?? sp.program), ok: !!prog };
+      }).map(({ p, ok }) => (
         <div key={p.id} className="card tight row">
-          <button className="profile-card" style={{ background: 'none', border: 'none', padding: 0 }} onClick={() => onPick(p.id)}>
+          <button className="profile-card" style={{ background: 'none', border: 'none', padding: 0 }} onClick={() => (ok ? onPick(p.id) : setEdit(p.id))}>
             <Avatar shape={p.shape} color={p.color} stage={growthStage(p)} size={64} />
             <span>
               <span style={{ fontFamily: 'var(--display)', fontSize: '1.4rem', display: 'block' }}>{p.name}</span>
               <span className="small">
-                Kelas {p.grade} · {PROGRAMS[p.program].name} · {programDone(p) ? 'selesai' : `Hari ke-${Math.min(p.progress.day, 30)}`}
+                Kelas {p.grade} · {ok ? `${PROGRAMS[p.program].name} · ${programDone(p) ? 'selesai' : `Hari ke-${Math.min(p.progress.day, 30)}`}` : 'belum ada program untuk kelas ini'}
               </span>
             </span>
           </button>

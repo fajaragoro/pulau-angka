@@ -1,12 +1,14 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { FactId } from '../core/types';
-import { OP_SIGN, answerOf, canFlip, opOf, parseFact } from '../core/facts';
+import { OP_SIGN, answerOf, canFlip, isSkill, opOf, parseFact } from '../core/facts';
 import { type Jurus, type Vis, isInteractive } from '../core/jurus';
-import type { Program } from '../core/program';
+import { type Program, testMsOf } from '../core/program';
+import type { ErrKind, Work } from '../core/work';
 import { KALI, PROGRAMS } from '../core/programs';
 import { PracticeQueue, type SessionAnswer, type SessionPlan } from '../core/session';
 import { Creature, Keypad, ShrinkGrid, useTick } from './parts';
 import { Hands, NumberLine, TenFrames } from './Manip';
+import { AskVis, FamVis, WorkVis, Worksheet } from './Worksheet';
 import { sfx, speak, stopSpeak } from './sound';
 
 /** Gambar bola untuk soal (tahap gambar sebelum hanya angka). */
@@ -44,7 +46,7 @@ export function Quiz({ fact, flip, test, top, prog = KALI, picture, onPause, onP
   const [a, b] = flip ? [b0, a0] : [a0, b0];
   const sign = OP_SIGN[opOf(fact)];
   const ans = String(answerOf(fact));
-  const testMs = prog.testTimeoutMs;
+  const testMs = testMsOf(prog, fact);
   const [input, setInputState] = useState('');
   const [stage, setStageState] = useState<Stage>('ask');
   const [fb, setFb] = useState<null | 'ok' | 'no' | 'skip'>(null);
@@ -221,6 +223,12 @@ function VisView({ vis, onReady }: { vis: Vis; onReady: () => void }) {
       return <NumberLine from={vis.from} hops={vis.hops} tap={vis.tap} caption={vis.caption} onReady={onReady} />;
     case 'hands':
       return <Hands l={vis.l} r={vis.r} caption={vis.caption} />;
+    case 'fam':
+      return <FamVis a={vis.a} b={vis.b} hide={vis.hide} />;
+    case 'ask':
+      return <AskVis q={vis.q} ans={vis.ans} onReady={onReady} />;
+    case 'work':
+      return <WorkVis k={vis.key} args={vis.args} upto={vis.upto} tap={vis.tap} onReady={onReady} />;
     case 'eq':
       return (
         <div className="eq">
@@ -360,7 +368,7 @@ const HP_START = 4;
 /** Waktu jurus yang dihitung ke sesi paling banyak 60 detik; mengulang jurus tidak memotong waktu latihan. */
 const JURUS_BUDGET_MS = 60_000;
 
-type View = { t: 'prejurus' } | { t: 'intro' } | { t: 'quiz'; fact: FactId; flip: boolean; test: boolean; key: number; pi: number } | { t: 'jurus'; pi: number };
+type View = { t: 'prejurus' } | { t: 'intro' } | { t: 'quiz'; fact: FactId; flip: boolean; test: boolean; key: number; pi: number; work?: Work } | { t: 'jurus'; pi: number };
 
 interface RunnerProps {
   plan: SessionPlan;
@@ -412,7 +420,9 @@ export function SessionRunner({ plan, intro, onFinish, onQuit }: RunnerProps) {
       fact = s.queue.next();
     }
     const [a, b] = parseFact(fact);
-    setView({ t: 'quiz', fact, flip: a !== b && canFlip(fact) && Math.random() < 0.5, test: ph.type === 'quiz' && ph.test, key: ++s.key, pi });
+    // Soal prosedur: soalnya dibuat sekali di sini, supaya tidak berubah saat layar diperbarui.
+    const work = isSkill(fact) && prog.work ? prog.work(fact, Math.random) : undefined;
+    setView({ t: 'quiz', fact, flip: a !== b && canFlip(fact) && Math.random() < 0.5, test: ph.type === 'quiz' && ph.test, key: ++s.key, pi, work });
   };
 
   const startPhase = (pi: number): void => {
@@ -447,12 +457,12 @@ export function SessionRunner({ plan, intro, onFinish, onQuit }: RunnerProps) {
     startPhase(lead ? 1 : 0);
   };
 
-  const onAnswer = (res: { ok: boolean; ms: number | null }) => {
+  const onAnswer = (res: { ok: boolean; ms: number | null; err?: ErrKind[] }) => {
     if (view.t !== 'quiz') return;
     const s = r.current;
     const ph = plan.phases[view.pi];
     if (ph.type === 'jurus') return;
-    s.answers.push({ f: view.fact, ok: res.ok, ms: res.ms, tag: ph.tag });
+    s.answers.push({ f: view.fact, ok: res.ok, ms: res.ms, tag: ph.tag, ...(res.err?.length ? { err: res.err } : {}) });
     if (ph.type === 'practice') {
       s.queue?.report(view.fact, res.ok);
       if (res.ok && isCore(view.fact)) {
@@ -519,7 +529,25 @@ export function SessionRunner({ plan, intro, onFinish, onQuit }: RunnerProps) {
       </div>
       {view.t === 'jurus' && ph.type === 'jurus' && <JurusPlayer list={ph.jurus} onDone={jurusEnd} />}
       {view.t === 'quiz' && peek && <JurusPlayer list={[prog.jurusForFact(view.fact)]} onDone={endPeek} label="Ingat lagi jurusnya · waktu berhenti" />}
-      {view.t === 'quiz' && !peek && (
+      {view.t === 'quiz' && !peek && view.work && (
+        <Worksheet
+          key={view.key}
+          work={view.work}
+          test={view.test}
+          testMs={testMsOf(prog, view.fact)}
+          onDone={onAnswer}
+          onPause={pause}
+          onPeek={
+            view.test
+              ? undefined
+              : () => {
+                  pause(true);
+                  setPeek(true);
+                }
+          }
+        />
+      )}
+      {view.t === 'quiz' && !peek && !view.work && (
         <Quiz
           prog={prog}
           picture={!view.test && !!plan.pictures?.includes(view.fact)}

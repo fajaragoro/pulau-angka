@@ -1,27 +1,38 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Account, Profile, ProgramId } from '../core/types';
 import { factLabel } from '../core/facts';
-import { exportBackup, parseBackup } from '../core/backup';
+import { entitlements, exportBackup, mergeAccess, parseBackup } from '../core/backup';
 import { counts, gradeColor, mapColor, toView } from '../core/progress';
 import { PROGRAMS, PROGRAM_IDS, progOf } from '../core/programs';
-import { buildReport, reportShareText } from '../core/report';
+import { buildReport, multWeak, reportShareText } from '../core/report';
+import { ACCESS, OFFERS } from '../config';
+import { CodeEntry, programNames } from './Access';
 import { formatTanggal, todayStr } from '../core/util';
 import { downloadBlob, renderCertificatePng, renderReportPng, shareImage } from './canvas';
-import { Header, Legend, MapGrid } from './parts';
+import { Header, Legend, MapGrid, SkillMap } from './parts';
 import { useStore } from './store';
 
 export function Compare({ p }: { p: Profile }) {
+  const P = progOf(p);
   return (
-    <div className="two">
-      <div>
-        <h4>Hari 0 (tes awal)</h4>
-        <MapGrid prog={progOf(p)} color={(f) => gradeColor(p.progress.baseline[f])} />
+    <>
+      <div className="two">
+        <div>
+          <h4>Hari 0 (tes awal)</h4>
+          <MapGrid prog={P} color={(f) => gradeColor(p.progress.baseline[f])} />
+        </div>
+        <div>
+          <h4>Sekarang</h4>
+          <MapGrid prog={P} color={(f) => mapColor(p, f)} />
+        </div>
       </div>
-      <div>
-        <h4>Sekarang</h4>
-        <MapGrid prog={progOf(p)} color={(f) => mapColor(p, f)} />
-      </div>
-    </div>
+      {P.skills && (
+        <div>
+          <h4>Peta keterampilan</h4>
+          <SkillMap rows={P.skills.map((s) => ({ id: s.id, name: s.name, before: gradeColor(p.progress.baseline[s.id]), color: mapColor(p, s.id) }))} beforeLabel="Tes awal" />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -55,7 +66,10 @@ export function ReportView({ p, onBack }: { p: Profile; onBack: () => void }) {
       <div className="rapor stack">
         <div>
           <h2>{r.isFinal ? 'Rapor Akhir' : 'Rapor Guru'} — Pulau Angka</h2>
-          <p className="center small">Laporan Perkembangan Hafalan {r.program === 'Perkalian' ? 'Perkalian 1–10' : 'Penjumlahan & Pengurangan sampai 20'}</p>
+          <p className="center small">
+            Laporan Perkembangan {r.skills.length ? '' : 'Hafalan '}
+            {r.title}
+          </p>
         </div>
         <table className="idt">
           <tbody>
@@ -139,11 +153,19 @@ export function ReportView({ p, onBack }: { p: Profile; onBack: () => void }) {
             ))}
           </tbody>
         </table>
+        {r.errNotes.length > 0 && (
+          <p className="small">
+            <b>Kesalahan langkah yang paling sering:</b> {r.errNotes.map((e) => `${e.name} (${e.count}×)`).join(', ')}.
+          </p>
+        )}
         <div>
           <b>Fakta yang masih perlu latihan:</b>
           <p>{r.needPractice.length ? r.needPractice.map(factLabel).join(', ') : 'Tidak ada. Semua fakta yang sudah dites dijawab dengan lancar.'}</p>
         </div>
-        <p className="small muted">"Lancar" = dijawab benar dalam {r.fluentSec} detik. "Hafal" = lancar pada 3 hari berbeda. Laporan dibuat otomatis dari data latihan anak di aplikasi Pulau Angka.</p>
+        <p className="small muted">
+          "Lancar" = dijawab benar dalam {r.fluentSec} detik. "Hafal" = lancar pada 3 hari berbeda.
+          {r.skills.length > 0 && ' "Terampil" = soal bersusun / KPK-FPB dikerjakan benar tanpa salah langkah dalam batas waktunya, pada 3 hari berbeda.'} Laporan dibuat otomatis dari data latihan anak di aplikasi Pulau Angka.
+        </p>
       </div>
       <div className="stack noprint">
         {msg && <div className="banner">{msg}</div>}
@@ -200,6 +222,12 @@ export function ParentArea({ onBack, onReport, onPrivacy }: { onBack: () => void
   const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null);
   const [pending, setPending] = useState<Account | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [addCode, setAddCode] = useState(false);
+  const [codeMsg, setCodeMsg] = useState('');
+  const owned = entitlements(account, ACCESS);
+  // Penawaran hanya untuk program yang belum terbuka; paket hanya jika ada lebih dari satu program yang belum terbuka.
+  const missing = (ids: string[]) => ids.filter((id) => !owned.includes(id as ProgramId)).length;
+  const offers = OFFERS.filter((o) => (o.id === 'paket' ? missing(o.programs) > 1 : missing(o.programs) === o.programs.length));
   const sp = account.profiles.find((x) => x.id === sel) ?? account.profiles[0];
   const progs = sp ? PROGRAM_IDS.filter((id) => sp.tracks[id] || id === sp.program) : [];
   const p = sp ? toView(sp, progSel && progs.includes(progSel) ? progSel : sp.program) : undefined;
@@ -224,7 +252,8 @@ export function ParentArea({ onBack, onReport, onPrivacy }: { onBack: () => void
   };
   const doImport = () => {
     if (!pending) return;
-    update((a) => ({ ...pending, access: a.access ?? pending.access, lastBackupAt: today }));
+    // Kode akses di perangkat ini tidak boleh hilang karena memulihkan cadangan.
+    update((a) => ({ ...pending, ...mergeAccess(a, pending), lastBackupAt: today }));
     setSel(pending.profiles[0]?.id ?? '');
     setPending(null);
     setMsg({ t: 'Data berhasil dipulihkan dari file cadangan.' });
@@ -279,6 +308,12 @@ export function ParentArea({ onBack, onReport, onPrivacy }: { onBack: () => void
               </ul>
             </details>
           )}
+          {multWeak(p) && (
+            <div className="banner">
+              <b>Catatan:</b> di tes awal, perkalian inti (mis. 7 × 8, 6 × 7) belum lancar. Pembagian adalah perkalian yang dibalik, jadi {p.name} akan lebih mudah jika perkaliannya dikuatkan juga.
+              {owned.includes('kali') ? ' Program Perkalian sudah terbuka: pilih Perkalian di beranda anak untuk berlatih berdampingan.' : ' Program Perkalian tersedia di bagian "Program & kode akses" di bawah.'}
+            </div>
+          )}
           <button className="btn sea" onClick={() => onReport(p.id, p.program)}>
             Buka Rapor Guru
           </button>
@@ -286,6 +321,44 @@ export function ParentArea({ onBack, onReport, onPrivacy }: { onBack: () => void
       ) : (
         <div className="card">Belum ada profil anak.</div>
       )}
+
+      <div className="card stack">
+        <h3>Program & kode akses</h3>
+        <p className="small">
+          Terbuka di perangkat ini: <b>{owned.length ? programNames(owned) : 'belum ada'}</b>.
+        </p>
+        {codeMsg && <div className="banner good">{codeMsg}</div>}
+        {addCode ? (
+          <CodeEntry
+            embedded
+            title="Masukkan kode program lain"
+            onBack={() => setAddCode(false)}
+            onOk={(added) => {
+              setAddCode(false);
+              setCodeMsg(added.length ? `Kode diterima. ${programNames(added)} sekarang terbuka; pilih programnya di beranda anak.` : 'Kode diterima. Program dari kode ini sudah terbuka sebelumnya.');
+            }}
+          />
+        ) : (
+          <button className="btn white" onClick={() => setAddCode(true)}>
+            Masukkan kode program lain
+          </button>
+        )}
+        {offers.map((o) => (
+          <div key={o.id} className="card flat tight stack" style={{ gap: 6 }}>
+            <b>{o.title}</b>
+            <span className="small">{o.desc}</span>
+            <div className="row between">
+              <span className="price" style={{ fontSize: '1.4rem' }}>
+                {o.price}
+              </span>
+              <button className="btn sm" onClick={() => window.open(o.url, '_blank', 'noopener')}>
+                Beli
+              </button>
+            </div>
+          </div>
+        ))}
+        {offers.length > 0 && <p className="small muted">Setelah membayar, Anda menerima kode akses. Masukkan di sini; profil dan progres anak tetap.</p>}
+      </div>
 
       <div className="card stack">
         <h3>Cadangan data</h3>

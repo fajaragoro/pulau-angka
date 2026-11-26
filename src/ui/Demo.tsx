@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { FactId } from '../core/types';
+import type { FactId, ProgramId } from '../core/types';
 import { factLabel, parseFact } from '../core/facts';
 import { gradeAnswer } from '../core/mastery';
 import { type CellColor, gradeColor } from '../core/progress';
-import type { Program } from '../core/program';
+import { type Program, capOf } from '../core/program';
 import { PROGRAMS, defaultProgram } from '../core/programs';
 import { type SessionAnswer, buildDemoPlan } from '../core/session';
-import { PAYMENT_URL, PRICE_LABEL } from '../config';
+import { OFFERS, type Offer, PAYMENT_URL, PRICE_LABEL } from '../config';
 import { Creature, Legend, MapGrid, ParentGate, ShrinkGrid } from './parts';
 import { SessionRunner } from './Session';
 import { sfx, speak, stopSpeak } from './sound';
@@ -14,10 +14,14 @@ import { sfx, speak, stopSpeak } from './sound';
 export interface DemoKid {
   name: string;
   grade: number;
+  /** Demo program tertentu (mis. Pembagian dari link ?program=bagi) */
+  program?: ProgramId;
 }
 
-/** Kelas 1–2 mencoba demo Penjumlahan, kelas 3–6 demo Perkalian. */
-export const demoProg = (k: DemoKid | null): Program => PROGRAMS[defaultProgram(k?.grade ?? 3)];
+/** Kelas 1–2 mencoba demo Penjumlahan, kelas 3–6 demo Perkalian; link khusus Pembagian memakai program Pembagian. */
+export const demoProg = (k: DemoKid | null): Program => (k?.program ? PROGRAMS[k.program] : PROGRAMS[defaultProgram(k?.grade ?? 3)]);
+
+const minutes = (P: Program) => Math.round(capOf(P) / 60000);
 
 /** Teks demo yang berbeda per program. */
 const COPY = {
@@ -55,13 +59,31 @@ const COPY = {
       ['★', 'Hari 29–30: Tes akhir', 'peta sesudah + sertifikat'],
     ],
   },
+  bagi: {
+    hook: 'Pembagian itu perkalian yang dibalik.',
+    hookN: 'Tinggal 15 keluarga.',
+    jurus: 'Jurus Keluarga Perkalian (56 : 8 dan 56 : 7)',
+    creatureLine: 'Keluarga 7 × 8 = 56: 56 : 8 = 7 dan 56 : 7 = 8. Ulangi 3 hari, ia jadi emas selamanya.',
+    easyLabel: 'soal beres lewat keluarga 1 & 10',
+    easy: (a: number, b: number) => [1, 10].includes(a) || [1, 10].includes(b),
+    materi: 'pembagian, bersusun (porogapit), faktor-kelipatan, KPK dan FPB',
+    fase: 'Fase B–C, kelas 4–6',
+    path: [
+      ['1', 'Hari 1–7: Pulau Keluarga', 'bagi 1, 10, 2, 5, 9 lewat keluarga perkalian → 75 kotak menyala'],
+      ['2', 'Hari 8–14: Pulau Inti', '25 soal inti dari 15 keluarga + pembagian bersisa'],
+      ['3', 'Hari 15–21: Pulau Bersusun', 'perkalian bersusun & porogapit, langkah demi langkah'],
+      ['4', 'Hari 22–28: Pulau KPK-FPB', 'faktor, kelipatan, prima, pohon faktor, KPK, FPB, soal cerita'],
+      ['★', 'Hari 29–30: Tes akhir', 'peta sebelum vs sesudah + sertifikat'],
+    ],
+  },
 };
 
-export function Home({ initial, onStart, onCode, onPrivacy }: { initial: DemoKid | null; onStart: (k: DemoKid) => void; onCode: () => void; onPrivacy: () => void }) {
+export function Home({ initial, program, onStart, onCode, onPrivacy }: { initial: DemoKid | null; program?: ProgramId; onStart: (k: DemoKid) => void; onCode: () => void; onPrivacy: () => void }) {
+  const grades = program === 'bagi' ? [5, 6] : [1, 2, 3, 4, 5, 6];
   const [name, setName] = useState(initial?.name ?? '');
-  const [grade, setGrade] = useState<number | null>(initial?.grade ?? null);
+  const [grade, setGrade] = useState<number | null>(initial?.grade && grades.includes(initial.grade) ? initial.grade : null);
   const ready = name.trim().length > 0 && grade !== null;
-  const P = demoProg(grade === null ? null : { name, grade });
+  const P = program ? PROGRAMS[program] : demoProg(grade === null ? null : { name, grade });
   const copy = COPY[P.id];
   return (
     <div className="stack">
@@ -79,7 +101,13 @@ export function Home({ initial, onStart, onCode, onPrivacy }: { initial: DemoKid
       <h1 className="center">
         {copy.hook} <span className="hl">{copy.hookN}</span>
       </h1>
-      <p className="center">Program 30 hari, maksimal 3 menit sehari, untuk anak SD kelas 1–6: Penjumlahan untuk kelas 1–2, Perkalian untuk kelas 3–6. Coba Hari 1 sekarang, gratis.</p>
+      {program === 'bagi' ? (
+        <p className="center">
+          <b>Lancar Pembagian & KPK-FPB dalam 30 Hari.</b> Maksimal {minutes(P)} menit sehari, untuk kelas 5–6: pembagian dasar, bersusun (porogapit), dan KPK-FPB. Paham dulu, baru lancar. Coba Hari 1 sekarang, gratis.
+        </p>
+      ) : (
+        <p className="center">Program 30 hari, maksimal 3 menit sehari, untuk anak SD kelas 1–6: Penjumlahan untuk kelas 1–2, Perkalian untuk kelas 3–6. Coba Hari 1 sekarang, gratis.</p>
+      )}
       <div className="card stack">
         <div>
           <label className="lbl" htmlFor="nama">
@@ -89,8 +117,8 @@ export function Home({ initial, onStart, onCode, onPrivacy }: { initial: DemoKid
         </div>
         <div>
           <span className="lbl">Kelas berapa?</span>
-          <div className="chips">
-            {[1, 2, 3, 4, 5, 6].map((g) => (
+          <div className="chips" style={program === 'bagi' ? { gridTemplateColumns: 'repeat(2, 1fr)' } : undefined}>
+            {grades.map((g) => (
               <button key={g} className={'chip' + (grade === g ? ' on' : '')} aria-pressed={grade === g} onClick={() => setGrade(g)}>
                 {g}
               </button>
@@ -100,10 +128,10 @@ export function Home({ initial, onStart, onCode, onPrivacy }: { initial: DemoKid
         {grade !== null && (
           <div className="banner good">
             Kelas {grade}: demo <b>{P.name}</b>
-            {P.id === 'tambah' ? ' (tambah & kurang sampai 20). Semua soal dibacakan, jadi anak yang belum lancar membaca tetap bisa ikut.' : ' (perkalian 1–10).'}
+            {P.id === 'tambah' ? ' (tambah & kurang sampai 20). Semua soal dibacakan, jadi anak yang belum lancar membaca tetap bisa ikut.' : P.id === 'bagi' ? ' (pembagian lewat keluarga perkalian).' : ' (perkalian 1–10).'}
           </div>
         )}
-        <button className="btn" disabled={!ready} onClick={() => onStart({ name: name.trim(), grade: grade! })}>
+        <button className="btn" disabled={!ready} onClick={() => onStart({ name: name.trim(), grade: grade!, ...(program ? { program } : {}) })}>
           Mulai demo gratis
         </button>
         <p className="small muted center">Tanpa daftar, tanpa login. Data anak tidak dikirim ke mana pun.</p>
@@ -136,7 +164,7 @@ export function Secret({ name, prog, onDone }: { name: string; prog: Program; on
         <div className="bigstat" key={stage} style={{ animation: 'pop .35s' }}>
           {s.n}
         </div>
-        <div className="small">{stage === 0 ? 'soal di tabel ini' : stage < last ? 'soal yang belum beres' : 'soal inti. Hanya ini yang perlu dihafal!'}</div>
+        <div className="small">{stage === 0 ? 'soal di tabel ini' : stage < last ? 'soal yang belum beres' : prog.secretUnit ? `${prog.secretUnit} inti. Hanya ini yang perlu diingat!` : 'soal inti. Hanya ini yang perlu dihafal!'}</div>
       </div>
       <ShrinkGrid stage={stage} prog={prog} labels />
       {stage > 0 && stage < last && (
@@ -157,12 +185,12 @@ export function Secret({ name, prog, onDone }: { name: string; prog: Program; on
       {stage === last && (
         <div className="card tight center">
           <div className="small" style={{ fontWeight: 600, marginBottom: 6 }}>
-            {prog.core.length} soal yang perlu dihafal:
+            {prog.secretList ? `${prog.secretList.length} ${prog.secretUnit ?? 'soal'} yang perlu diingat:` : `${prog.core.length} soal yang perlu dihafal:`}
           </div>
           <div className="row wrap" style={{ justifyContent: 'center', gap: 6 }}>
-            {prog.core.map((f) => (
+            {(prog.secretList ?? prog.core.map(factLabel)).map((f) => (
               <span key={f} className="badge sun">
-                {factLabel(f)}
+                {f}
               </span>
             ))}
           </div>
@@ -194,7 +222,7 @@ export function DemoSession({ kid, onFinish, onQuit }: { kid: DemoKid; onFinish:
       intro={
         <div className="card stack">
           <h2>Hari 1 untuk {kid.name}</h2>
-          <p>Cuma 3 menit. Ada tiga bagian:</p>
+          <p>Cuma {minutes(P)} menit. Ada tiga bagian:</p>
           <div className="path">
             <div>
               <span className="num">1</span>
@@ -248,14 +276,20 @@ export function DemoResult({ kid, answers, onCode, onReplay }: { kid: DemoKid; a
   }, [answers, P, cr]);
   const color = (f: FactId): CellColor => {
     if (grades[f]) return gradeColor(grades[f]);
-    const [a, b] = parseFact(f);
+    const [x, y] = parseFact(f);
+    const [a, b] = P.id === 'bagi' ? [y, x / y] : [x, y];
     return copy.easy(a, b) ? 'blue' : 'gray';
   };
   const tamed = answers.filter((a) => a.f === cr && a.tag === 'practice' && a.ok).length >= 4;
+  const [offer, setOffer] = useState<Offer | null>(null);
   const pay = () => {
     setGate(false);
-    window.open(PAYMENT_URL, '_blank', 'noopener');
+    window.open(offer?.url ?? PAYMENT_URL, '_blank', 'noopener');
   };
+  const easyCount = P.facts.filter((f) => {
+    const [a, b] = P.id === 'bagi' ? [parseFact(f)[1], parseFact(f)[0] / parseFact(f)[1]] : parseFact(f);
+    return copy.easy(a, b);
+  }).length;
   return (
     <div className="stack">
       <h1 className="center">Hari 1 selesai, {kid.name}!</h1>
@@ -275,7 +309,7 @@ export function DemoResult({ kid, answers, onCode, onReplay }: { kid: DemoKid; a
             <span>fakta inti lancar</span>
           </div>
           <div className="tile">
-            <b>19</b>
+            <b>{easyCount}</b>
             <span>{copy.easyLabel}</span>
           </div>
           <div className="tile">
@@ -320,25 +354,58 @@ export function DemoResult({ kid, answers, onCode, onReplay }: { kid: DemoKid; a
           ))}
         </div>
       </div>
-      <div className="card sun stack">
-        <span className="badge" style={{ alignSelf: 'flex-start' }}>Harga prelaunch</span>
-        <h2>Lanjutkan sampai Hari 30</h2>
-        <div className="price">{PRICE_LABEL}</div>
-        <ul className="clean small">
-          <li>Sekali bayar, akses selamanya, gratis update</li>
-          <li>Dua program dalam satu paket: Penjumlahan (kelas 1–2) dan Perkalian (kelas 3–6)</li>
-          <li>Sampai 3 profil anak dalam satu perangkat</li>
-          <li>Maksimal 3 menit sehari, tanpa iklan</li>
-        </ul>
-        {BONUS_CARDS}
-        <button className="btn" onClick={() => setGate(true)}>
-          Beli akses — {PRICE_LABEL}
-        </button>
-        <p className="small center">Setelah membayar, Anda menerima link aplikasi dan kode akses.</p>
-        <button className="btn white" onClick={onCode}>
-          Sudah punya kode akses?
-        </button>
-      </div>
+      {P.id === 'bagi' ? (
+        <div className="card sun stack">
+          <h2>Lanjutkan sampai Hari 30</h2>
+          <ul className="clean small">
+            <li>Sekali bayar, akses selamanya, gratis update</li>
+            <li>Pembagian dasar, perkalian & pembagian bersusun, faktor, kelipatan, KPK, FPB</li>
+            <li>Maksimal {minutes(P)} menit sehari, tanpa iklan, sampai 3 profil anak</li>
+            <li>Sudah punya Perkalian? Cukup tambahkan kode Pembagian di Area Orang Tua; profil dan progres anak tetap.</li>
+          </ul>
+          {BONUS_CARDS}
+          {OFFERS.filter((o) => o.programs.includes('bagi')).map((o) => (
+            <div key={o.id} className="card flat tight stack" style={{ gap: 8 }}>
+              <b>{o.title}</b>
+              <span className="small">{o.desc}</span>
+              <div className="price">{o.price}</div>
+              <button
+                className={'btn' + (o.id === 'paket' ? ' sea' : '')}
+                onClick={() => {
+                  setOffer(o);
+                  setGate(true);
+                }}
+              >
+                Beli — {o.price}
+              </button>
+            </div>
+          ))}
+          <p className="small center">Setelah membayar, Anda menerima link aplikasi dan kode akses.</p>
+          <button className="btn white" onClick={onCode}>
+            Sudah punya kode akses?
+          </button>
+        </div>
+      ) : (
+        <div className="card sun stack">
+          <span className="badge" style={{ alignSelf: 'flex-start' }}>Harga prelaunch</span>
+          <h2>Lanjutkan sampai Hari 30</h2>
+          <div className="price">{PRICE_LABEL}</div>
+          <ul className="clean small">
+            <li>Sekali bayar, akses selamanya, gratis update</li>
+            <li>Dua program dalam satu paket: Penjumlahan (kelas 1–2) dan Perkalian (kelas 3–6)</li>
+            <li>Sampai 3 profil anak dalam satu perangkat</li>
+            <li>Maksimal 3 menit sehari, tanpa iklan</li>
+          </ul>
+          {BONUS_CARDS}
+          <button className="btn" onClick={() => setGate(true)}>
+            Beli akses — {PRICE_LABEL}
+          </button>
+          <p className="small center">Setelah membayar, Anda menerima link aplikasi dan kode akses.</p>
+          <button className="btn white" onClick={onCode}>
+            Sudah punya kode akses?
+          </button>
+        </div>
+      )}
       <button className="link" onClick={onReplay}>
         Ulangi demo
       </button>
