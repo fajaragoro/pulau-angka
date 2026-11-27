@@ -34,7 +34,7 @@ export interface Offer {
   url: string;
 }
 
-export const OFFERS: Offer[] = [
+const ALL_OFFERS: Offer[] = [
   {
     id: 'lama',
     title: 'Penjumlahan + Perkalian',
@@ -48,8 +48,8 @@ export const OFFERS: Offer[] = [
     title: 'Pembagian & KPK-FPB',
     desc: 'Lancar pembagian & KPK-FPB dalam 30 hari (kelas 5–6, bisa juga kelas 4).',
     programs: ['bagi'],
-    price: env.VITE_PRICE_BAGI || 'Rp[HARGA]',
-    url: env.VITE_PAYMENT_URL_BAGI || PAYMENT_URL,
+    price: env.VITE_PRICE_BAGI || 'Rp97.500',
+    url: env.VITE_PAYMENT_URL_BAGI || 'https://digiprosolusi.biz.id/co-pulau-angka-pembagian',
   },
   {
     id: 'paket',
@@ -60,3 +60,6 @@ export const OFFERS: Offer[] = [
     url: env.VITE_PAYMENT_URL_PAKET || PAYMENT_URL,
   },
 ];
+
+/** Penawaran yang siap dijual. Penawaran dengan harga placeholder ("[HARGA]") disembunyikan. */
+export const OFFERS: Offer[] = ALL_OFFERS.filter((o) => !o.price.includes('[HARGA]'));
