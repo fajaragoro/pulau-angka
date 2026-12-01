@@ -119,6 +119,17 @@ function ProfileForm({ profile, hint, onSave, onCancel, onDelete }: { profile: S
                   </button>
                 );
               })}
+              {/* Program yang belum dibuka: tampil abu-abu, tanpa harga/tombol beli, supaya orang tua tahu cara membukanya. */}
+              {PROGRAM_IDS.filter((id) => !owned.includes(id) && programAllowed({ grade, tracks }, id)).map((id) => {
+                const P = PROGRAMS[id];
+                return (
+                  <button key={id} className="chip locked" style={{ justifyContent: 'flex-start', padding: '8px 12px', textAlign: 'left', fontSize: '1rem' }} disabled aria-disabled="true">
+                    <span>
+                      {P.name} <span className="small" style={{ fontFamily: 'var(--body)' }}>· masukkan kode di Area Orang Tua</span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
             {grade <= 2 && owned.includes('kali') && <p className="small muted" style={{ marginTop: 6 }}>Perkalian terbuka setelah 30 hari Penjumlahan selesai.</p>}
             {grade <= 3 && owned.includes('bagi') && <p className="small muted" style={{ marginTop: 6 }}>Pembagian & KPK-FPB untuk kelas 4–6.</p>}
