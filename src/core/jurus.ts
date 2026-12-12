@@ -5,7 +5,8 @@ import { parseFact } from './facts';
 export type Vis =
   | { t: 'eq'; lines: string[] }
   | { t: 'dots'; rows: number; cols: number; splitRows?: number; caption?: string }
-  | { t: 'fingers'; fold: number }
+  /** Sepuluh jari bernomor. tap: anak mengetuk jari nomor `fold` untuk menekuknya. focus: sorot jari kiri/kanan. */
+  | { t: 'fingers'; fold: number; tap?: boolean; focus?: 'left' | 'right'; caption?: string }
   | { t: 'shrink'; stage: number }
   | { t: 'seq'; reveal: boolean }
   /**
@@ -31,7 +32,7 @@ export type Vis =
 
 /** Langkah ini menunggu anak melakukan sesuatu dulu (geser bola / lompat / mengetik) sebelum bisa lanjut. */
 export function isInteractive(v: Vis): boolean {
-  return (v.t === 'tf' && (!!v.move || !!v.remove)) || (v.t === 'line' && !!v.tap) || v.t === 'ask' || (v.t === 'work' && !!v.tap);
+  return (v.t === 'fingers' && !!v.tap) || (v.t === 'tf' && (!!v.move || !!v.remove)) || (v.t === 'line' && !!v.tap) || v.t === 'ask' || (v.t === 'work' && !!v.tap);
 }
 
 export interface JurusStep {
@@ -89,15 +90,21 @@ export const jurusSwap = (): Jurus => ({
   ],
 });
 
-export const jurusX9 = (n = 4): Jurus => ({
-  id: 'x9',
-  title: 'Jurus Jari Sembilan',
-  steps: [
-    { say: 'Buka 10 jarimu. Kita hitung 9 × ' + n + '.', vis: { t: 'fingers', fold: 0 } },
-    { say: `Tekuk jari ke-${n} dari kiri.`, vis: { t: 'fingers', fold: n } },
-    { say: `Di kiri ada ${n - 1} jari (puluhan), di kanan ada ${10 - n} jari (satuan).`, vis: { t: 'eq', lines: [`9 × ${n} = ${9 * n}`] } },
-  ],
-});
+export const jurusX9 = (n = 4): Jurus => {
+  const other = n === 7 ? 3 : 7;
+  return {
+    id: 'x9',
+    title: 'Jurus Jari Sembilan',
+    steps: [
+      { say: 'Angkat kedua tanganmu, telapak menghadap kamu. Jari paling kiri nomor 1, paling kanan nomor 10.', vis: { t: 'fingers', fold: 0 } },
+      { say: `Kita hitung 9 × ${n}. Tekuk jari nomor ${n}. Ketuk jarinya!`, vis: { t: 'fingers', fold: n, tap: true } },
+      { say: `Hitung jari di kiri jari yang ditekuk: ada ${n - 1}. Itu angka puluhan.`, vis: { t: 'fingers', fold: n, focus: 'left', caption: `${n - 1} puluhan` } },
+      { say: `Hitung jari di kanannya: ada ${10 - n}. Itu angka satuan.`, vis: { t: 'fingers', fold: n, focus: 'right', caption: `${10 - n} satuan` } },
+      { say: `Gabungkan ${n - 1} dan ${10 - n}, jadi ${9 * n}. Jadi 9 × ${n} = ${9 * n}.`, vis: { t: 'eq', lines: [`${n - 1} dan ${10 - n} → ${9 * n}`, `9 × ${n} = ${9 * n}`] } },
+      { say: `Coba lagi: 9 × ${other}. Tekuk jari nomor ${other}. Kiri ${other - 1}, kanan ${10 - other}. Jadi ${9 * other}!`, vis: { t: 'fingers', fold: other, caption: `9 × ${other} = ${9 * other}` } },
+    ],
+  };
+};
 
 export const jurusX3 = (b: number): Jurus => ({
   id: 'x3',
@@ -185,7 +192,7 @@ export function hintForFact(f: FactId): string {
   if (has(10)) return 'Kali 10, tempel nol di belakangnya.';
   if (has(2)) return `Dobel: ${other(2)} + ${other(2)} = ${other(2) * 2}.`;
   if (has(5)) return `Setengah dari ${other(5) * 10} adalah ${other(5) * 5}.`;
-  if (has(9)) return `Jurus jari: ${other(9) - 1} puluhan dan ${10 - other(9)} satuan.`;
+  if (has(9)) return `Tekuk jari nomor ${other(9)}: kiri ${other(9) - 1}, kanan ${10 - other(9)} → ${9 * other(9)}.`;
   if (has(3)) return `Dobel dulu jadi ${other(3) * 2}, lalu tambah ${other(3)}.`;
   if (has(4)) return `Dobel-dobel: ${other(4)} → ${other(4) * 2} → ${other(4) * 4}.`;
   if (f === '7x8') return 'Urut 5-6-7-8: 56 = 7 × 8.';

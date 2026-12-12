@@ -33,6 +33,8 @@ export interface SecretStep {
   n: number;
   text: string;
   gone?: (a: number, b: number) => boolean;
+  /** Jurus yang menjelaskan langkah ini (tombol "Lihat caranya") */
+  jurus?: () => Jurus;
 }
 
 export interface MateriDef {

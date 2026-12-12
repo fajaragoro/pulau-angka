@@ -147,3 +147,47 @@ export function Hands({ l, r, caption }: { l: number; r: number; caption?: strin
     </div>
   );
 }
+
+/**
+ * Sepuluh jari bernomor 1–10 (jurus jari ×9).
+ * tap: anak mengetuk jari nomor `fold` untuk menekuknya. focus: sorot jari di kiri/kanan jari yang ditekuk.
+ */
+export function Fingers({ fold, tap, focus, caption, onReady }: { fold: number; tap?: boolean; focus?: 'left' | 'right'; caption?: string; onReady?: () => void }) {
+  const [folded, setFolded] = useState(!tap);
+  useEffect(() => {
+    if (tap && folded) onReady?.();
+  }, [tap, folded, onReady]);
+  const bent = folded ? fold : 0;
+  return (
+    <div className="stack center" style={{ gap: 6 }}>
+      <div className="fingers numbered" role="group" aria-label={bent ? `Jari nomor ${bent} ditekuk` : 'Sepuluh jari terbuka'}>
+        {Array.from({ length: 10 }, (_, i) => {
+          const n = i + 1;
+          const side = bent === 0 ? '' : n < bent ? 'left' : n > bent ? 'right' : 'fold';
+          const dim = focus && side !== focus && side !== 'fold' ? ' dim' : '';
+          const target = tap && !folded && n === fold;
+          const cls = 'finger ' + side + dim + (target ? ' tap' : '');
+          return (
+            <span key={n} className="fcol" style={{ marginRight: i === 4 ? 14 : 0 }}>
+              {target ? (
+                <button
+                  className={cls}
+                  aria-label={`Tekuk jari nomor ${n}`}
+                  onClick={() => {
+                    sfx('tap');
+                    setFolded(true);
+                  }}
+                />
+              ) : (
+                <b className={cls} />
+              )}
+              <small>{n}</small>
+            </span>
+          );
+        })}
+      </div>
+      {tap && !folded && <div className="small" style={{ fontWeight: 600 }}>Ketuk jari nomor {fold}</div>}
+      {caption && <div className="eq" style={{ fontSize: '1.5rem' }}>{caption}</div>}
+    </div>
+  );
+}

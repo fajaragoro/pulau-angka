@@ -497,7 +497,7 @@ describe('kartu ingat', () => {
     for (const f of ALL_FACTS) expect(hintForFact(f).length).toBeGreaterThan(5);
     expect(hintForFact('7x8')).toContain('56');
     expect(hintForFact('3x7')).toBe('Dobel dulu jadi 14, lalu tambah 7.');
-    expect(hintForFact('4x9')).toBe('Jurus jari: 3 puluhan dan 6 satuan.');
+    expect(hintForFact('4x9')).toBe('Tekuk jari nomor 4: kiri 3, kanan 6 → 36.');
   });
 });
 

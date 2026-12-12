@@ -8,7 +8,7 @@ import { PROGRAMS, defaultProgram } from '../core/programs';
 import { type SessionAnswer, buildDemoPlan } from '../core/session';
 import { OFFERS, type Offer, PAYMENT_URL, PRICE_LABEL } from '../config';
 import { Creature, Legend, MapGrid, ParentGate, ShrinkGrid } from './parts';
-import { SessionRunner } from './Session';
+import { JurusPlayer, SessionRunner } from './Session';
 import { sfx, speak, stopSpeak } from './sound';
 
 export interface DemoKid {
@@ -145,13 +145,26 @@ export function Home({ initial, program, onStart, onCode, onPrivacy }: { initial
 
 export function Secret({ name, prog, onDone }: { name: string; prog: Program; onDone: () => void }) {
   const [stage, setStage] = useState(0);
+  const [howTo, setHowTo] = useState(false);
   const steps = prog.secret;
   const last = steps.length - 1;
   const s = steps[stage];
   useEffect(() => {
-    if (prog.speak) speak(s.text);
+    if (prog.speak && !howTo) speak(s.text);
     return stopSpeak;
-  }, [prog, s]);
+  }, [prog, s, howTo]);
+  // "Lihat caranya": putar jurus langkah ini (bersuara, bisa diketuk), lalu kembali ke tabel.
+  if (howTo && s.jurus) {
+    return (
+      <div className="stack">
+        <h2 className="center">Rahasia 100 → {steps[last].n}</h2>
+        <JurusPlayer list={[s.jurus()]} onDone={() => setHowTo(false)} label="Cara jurusnya" />
+        <button className="link" onClick={() => setHowTo(false)}>
+          Kembali ke tabel
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="stack">
       <h2 className="center">Rahasia 100 → {steps[last].n}</h2>
@@ -182,6 +195,18 @@ export function Secret({ name, prog, onDone }: { name: string; prog: Program; on
       <p className="center" style={{ minHeight: 48, fontWeight: 500 }}>
         {s.text}
       </p>
+      {s.jurus && (
+        <button
+          className="btn white sm"
+          style={{ alignSelf: 'center' }}
+          onClick={() => {
+            sfx('tap');
+            setHowTo(true);
+          }}
+        >
+          Lihat caranya ▶
+        </button>
+      )}
       {stage === last && (
         <div className="card tight center">
           <div className="small" style={{ fontWeight: 600, marginBottom: 6 }}>

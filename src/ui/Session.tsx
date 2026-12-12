@@ -7,7 +7,7 @@ import type { ErrKind, Work } from '../core/work';
 import { KALI, PROGRAMS } from '../core/programs';
 import { PracticeQueue, type SessionAnswer, type SessionPlan } from '../core/session';
 import { Creature, Keypad, ShrinkGrid, useTick } from './parts';
-import { Hands, NumberLine, TenFrames } from './Manip';
+import { Fingers, Hands, NumberLine, TenFrames } from './Manip';
 import { AskVis, FamVis, WorkVis, Worksheet } from './Worksheet';
 import { sfx, speak, stopSpeak } from './sound';
 
@@ -256,13 +256,7 @@ function VisView({ vis, onReady }: { vis: Vis; onReady: () => void }) {
         </div>
       );
     case 'fingers':
-      return (
-        <div className="fingers" aria-label="Sepuluh jari">
-          {Array.from({ length: 10 }, (_, i) => (
-            <b key={i} className={i + 1 === vis.fold ? 'fold' : vis.fold > 0 && i + 1 > vis.fold ? 'r' : ''} style={{ marginRight: i === 4 ? 12 : 0 }} />
-          ))}
-        </div>
-      );
+      return <Fingers fold={vis.fold} tap={vis.tap} focus={vis.focus} caption={vis.caption} onReady={onReady} />;
     case 'shrink':
       return <ShrinkGrid stage={vis.stage} />;
     case 'seq':
