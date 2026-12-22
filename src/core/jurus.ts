@@ -97,7 +97,7 @@ export const jurusX9 = (n = 4): Jurus => {
     title: 'Jurus Jari Sembilan',
     steps: [
       { say: 'Angkat kedua tanganmu, telapak menghadap kamu. Jari paling kiri nomor 1, paling kanan nomor 10.', vis: { t: 'fingers', fold: 0 } },
-      { say: `Kita hitung 9 × ${n}. Tekuk jari nomor ${n}. Ketuk jarinya!`, vis: { t: 'fingers', fold: n, tap: true } },
+      { say: `Kita hitung 9 × ${n}. Tekuk jari nomor ${n} di tanganmu, lalu ketuk jari nomor ${n} di layar!`, vis: { t: 'fingers', fold: n, tap: true } },
       { say: `Hitung jari di kiri jari yang ditekuk: ada ${n - 1}. Itu angka puluhan.`, vis: { t: 'fingers', fold: n, focus: 'left', caption: `${n - 1} puluhan` } },
       { say: `Hitung jari di kanannya: ada ${10 - n}. Itu angka satuan.`, vis: { t: 'fingers', fold: n, focus: 'right', caption: `${10 - n} satuan` } },
       { say: `Gabungkan ${n - 1} dan ${10 - n}, jadi ${9 * n}. Jadi 9 × ${n} = ${9 * n}.`, vis: { t: 'eq', lines: [`${n - 1} dan ${10 - n} → ${9 * n}`, `9 × ${n} = ${9 * n}`] } },

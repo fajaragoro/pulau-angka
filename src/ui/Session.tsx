@@ -276,17 +276,28 @@ function VisView({ vis, onReady }: { vis: Vis; onReady: () => void }) {
   }
 }
 
+/** Petunjuk saat anak menekan tombol sebelum mencoba langkah interaktif. */
+function tryHint(v: Vis): string {
+  if (v.t === 'fingers') return `Ketuk jari nomor ${v.fold} yang berkedip di layar ☝`;
+  if (v.t === 'tf') return v.move ? 'Ketuk bola biru yang berkedip di layar ☝' : 'Ketuk bola yang berkedip di layar ☝';
+  if (v.t === 'line') return 'Ketuk tombol Lompat di layar ☝';
+  return 'Coba jawab dulu di layar ya ☝';
+}
+
 export function JurusPlayer({ list, onDone, label = 'Jurus baru' }: { list: Jurus[]; onDone: () => void; label?: string }) {
   const [ji, setJi] = useState(0);
   const [si, setSi] = useState(0);
   const [round, setRound] = useState(0);
   const [readyKey, setReadyKey] = useState('');
+  const [nudgeKey, setNudgeKey] = useState('');
   const j = list[ji];
   const step = j.steps[si];
   const key = `${ji}-${si}-${round}`;
   // Langkah interaktif: anak harus mencoba dulu (geser bola / lompat) sebelum bisa lanjut.
   const waiting = isInteractive(step.vis) && readyKey !== key;
   const onReady = useCallback(() => setReadyKey(key), [key]);
+  // Jangan pernah mengunci anak: ketukan pertama memberi petunjuk, ketukan kedua boleh lanjut.
+  const nudged = waiting && nudgeKey === key;
   const lastStep = si === j.steps.length - 1;
   const lastJurus = ji === list.length - 1;
 
@@ -317,7 +328,7 @@ export function JurusPlayer({ list, onDone, label = 'Jurus baru' }: { list: Juru
         </div>
         <h2>{j.title}</h2>
       </div>
-      <div className="card stack center" key={key} style={{ minHeight: 250, justifyContent: 'center' }}>
+      <div className={'card stack center' + (nudged ? ' nudge' : '')} key={key} style={{ minHeight: 250, justifyContent: 'center' }}>
         <VisView vis={step.vis} onReady={onReady} />
         <p className="fadein" style={{ fontSize: '1.08rem', fontWeight: 500 }}>
           {step.say}
@@ -331,10 +342,26 @@ export function JurusPlayer({ list, onDone, label = 'Jurus baru' }: { list: Juru
           <span key={i} style={{ width: 10, height: 10, borderRadius: 5, border: '2px solid var(--ink)', background: i <= si ? 'var(--ink)' : '#fff' }} />
         ))}
       </div>
-      {waiting ? (
-        <button className="btn sea" disabled>
+      {waiting && !nudged ? (
+        <button
+          className="btn sea waitbtn"
+          onClick={() => {
+            sfx('tap');
+            setNudgeKey(key);
+            speak(tryHint(step.vis).replace('☝', ''));
+          }}
+        >
           Coba dulu ya!
         </button>
+      ) : waiting && nudged ? (
+        <>
+          <div className="banner center" style={{ fontWeight: 600 }}>
+            {tryHint(step.vis)}
+          </div>
+          <button className="btn white" onClick={next}>
+            Lanjut saja ▶
+          </button>
+        </>
       ) : lastStep ? (
         <>
           <p className="center" style={{ fontWeight: 600 }}>

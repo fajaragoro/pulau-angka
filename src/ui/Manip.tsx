@@ -186,7 +186,7 @@ export function Fingers({ fold, tap, focus, caption, onReady }: { fold: number; 
           );
         })}
       </div>
-      {tap && !folded && <div className="small" style={{ fontWeight: 600 }}>Ketuk jari nomor {fold}</div>}
+      {tap && !folded && <div className="small" style={{ fontWeight: 600 }}>☝ Ketuk jari nomor {fold} di layar</div>}
       {caption && <div className="eq" style={{ fontSize: '1.5rem' }}>{caption}</div>}
     </div>
   );
