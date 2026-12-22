@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Account, Profile, ProgramId } from '../core/types';
 import { factLabel } from '../core/facts';
-import { entitlements, exportBackup, mergeAccess, parseBackup } from '../core/backup';
+import { entitlements, mergeAccess, parseBackup } from '../core/backup';
 import { counts, gradeColor, mapColor, toView } from '../core/progress';
 import { PROGRAMS, PROGRAM_IDS, progOf } from '../core/programs';
 import { buildReport, multWeak, reportShareText } from '../core/report';
@@ -11,6 +11,7 @@ import { formatTanggal, todayStr } from '../core/util';
 import { downloadBlob, renderCertificatePng, renderReportPng, shareImage } from './canvas';
 import { Header, Legend, MapGrid, SkillMap } from './parts';
 import { useStore } from './store';
+import { downloadBackup } from './backupFile';
 
 export function Compare({ p }: { p: Profile }) {
   const P = progOf(p);
@@ -235,10 +236,9 @@ export function ParentArea({ onBack, onReport, onPrivacy }: { onBack: () => void
   const today = todayStr();
 
   const doExport = () => {
-    const blob = new Blob([exportBackup(account, new Date().toISOString())], { type: 'application/json' });
-    downloadBlob(blob, `cadangan-pulau-angka-${today}.json`);
+    const name = downloadBackup(account, today);
     update((a) => ({ ...a, lastBackupAt: today }));
-    setMsg({ t: 'File cadangan diunduh. Simpan di tempat aman (mis. Google Drive atau kirim ke WhatsApp sendiri).' });
+    setMsg({ t: `File ${name} diunduh. Simpan di tempat aman (mis. Google Drive atau kirim ke WhatsApp sendiri).` });
   };
   const onFile = async (f: File | undefined) => {
     if (!f) return;

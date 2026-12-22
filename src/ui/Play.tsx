@@ -6,7 +6,8 @@ import { TOTAL_DAYS, capOf, coreIntroduced } from '../core/program';
 import { PROGRAMS, progOf } from '../core/programs';
 import { MAX_SESSIONS_PER_DAY, STAGE_NAMES, type Summary, canPlayToday, counts, currentStreak, dailyDone, gradeColor, sessionsLeft, growthStage, mapColor, programDone } from '../core/progress';
 import { BONUS_PER_DAY, BONUS_TITLES, type BonusMode, type SessionAnswer, type SessionPlan, bonusLeft, bonusOpen, bonusPool, buildDailyPlan, islandName, kantinOpen, remedialLeft } from '../core/session';
-import { backupDue } from '../core/backup';
+import { backupDue, dailyBackupDue } from '../core/backup';
+import { BackupNudge } from './BackupNudge';
 import { todayStr } from '../core/util';
 import { Avatar, Creature, Header, Legend, MapGrid, SkillMap } from './parts';
 import { SessionRunner } from './Session';
@@ -112,10 +113,14 @@ export function ProfileHome({ p, programs = [], onProgram, onPlay, onBonus, onRe
         </div>
       )}
 
-      {backupDue(account, today) && (
-        <button className="banner" style={{ textAlign: 'left', cursor: 'pointer', font: 'inherit' }} onClick={onParent}>
-          <b>Untuk Ayah/Bunda:</b> sudah waktunya mencadangkan data latihan. Ketuk untuk membuka Area Orang Tua.
-        </button>
+      {dailyBackupDue(account, today) ? (
+        <BackupNudge />
+      ) : (
+        backupDue(account, today) && (
+          <button className="banner" style={{ textAlign: 'left', cursor: 'pointer', font: 'inherit' }} onClick={onParent}>
+            <b>Untuk Ayah/Bunda:</b> sudah waktunya mencadangkan data latihan. Ketuk untuk membuka Area Orang Tua.
+          </button>
+        )
       )}
 
       <div className="card stack tight">
@@ -365,6 +370,7 @@ export function SummaryView({ p, s, onHome, onBonus, onCert, onReplay, onKantin,
           Ambil sertifikat
         </button>
       )}
+      {!bonus && <BackupNudge />}
       {!bonus && <ExtraButtons p={p} onReplay={onReplay} onKantin={onKantin} />}
       {!bonus && canPlayToday(p, today) && (
         <button className="btn white" onClick={onNext}>

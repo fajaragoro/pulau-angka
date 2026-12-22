@@ -109,6 +109,27 @@ export function parseBackup(text: string): Account {
   return cleanAccount(data.account);
 }
 
+const BULAN_PENDEK = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+/**
+ * Nama file cadangan yang mudah dikenali orang tua, mis. "PulauAngka-Cadangan_Aika-Budi_22-Des-2026.json".
+ * Nama anak dibersihkan dari karakter yang tidak aman untuk nama file.
+ */
+export function backupFileName(acc: Account, today: string): string {
+  const names = acc.profiles
+    .map((p) => p.name.normalize('NFKD').replace(/[^A-Za-z0-9]/g, ''))
+    .filter(Boolean)
+    .slice(0, 3);
+  const [y, m, d] = today.split('-').map(Number);
+  return `PulauAngka-Cadangan_${names.length ? names.join('-') : 'Anak'}_${d}-${BULAN_PENDEK[m - 1]}-${y}.json`;
+}
+
+/** Ada anak yang sudah menyelesaikan sesi hari ini, tapi progres hari ini belum dicadangkan. */
+export function dailyBackupDue(acc: Account, today: string): boolean {
+  if (acc.lastBackupAt === today) return false;
+  return acc.profiles.some((p) => Object.values(p.tracks).some((t) => t && t.progress.lastSessionDate === today));
+}
+
 /** Perlu pengingat cadangan? (tiap 7 hari, jika sudah ada data latihan) */
 export function backupDue(acc: Account, today: string): boolean {
   if (!acc.profiles.some((p) => Object.values(p.tracks).some((t) => t && t.progress.sessionsDone > 0))) return false;
