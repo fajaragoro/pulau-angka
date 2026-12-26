@@ -6,9 +6,12 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
+      // Versi baru memasang dirinya otomatis (cocok dengan versi lama yang sudah dipakai pengguna),
+      // tapi halaman hanya dimuat ulang di layar loading: pendaftaran manual di src/boot.ts.
       registerType: 'autoUpdate',
+      injectRegister: false,
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'] },
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], skipWaiting: true, clientsClaim: true },
       manifest: {
         name: 'Pulau Angka — Hafal Perkalian 1–10 dalam 30 Hari',
         short_name: 'Pulau Angka',

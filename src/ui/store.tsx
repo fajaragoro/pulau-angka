@@ -5,6 +5,7 @@ import { toStored, toView } from '../core/progress';
 import { todayStr } from '../core/util';
 import { loadAccount, saveAccount } from '../storage/db';
 import { setSound } from './sound';
+import { markDataLoaded } from '../boot';
 
 interface Store {
   account: Account;
@@ -25,6 +26,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       ref.current = acc;
       setSound(acc.settings.sound);
       setAccount(acc);
+      markDataLoaded();
     });
   }, []);
 
@@ -43,7 +45,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     [update],
   );
 
-  if (!account) return <div className="stack center" style={{ paddingTop: 80 }}>Memuat…</div>;
+  // Selama data dimuat, layar loading (index.html) masih menutupi aplikasi.
+  if (!account) return null;
   return <Ctx.Provider value={{ account, update, updateProfile }}>{children}</Ctx.Provider>;
 }
 

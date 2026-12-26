@@ -1,6 +1,5 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { registerSW } from 'virtual:pwa-register';
 import '@fontsource/lilita-one/400.css';
 import '@fontsource/lexend/400.css';
 import '@fontsource/lexend/500.css';
@@ -9,8 +8,9 @@ import './styles.css';
 import App from './App';
 import { CF_ANALYTICS_TOKEN } from './config';
 import { AccountProvider } from './ui/store';
+import { startBoot } from './boot';
 
-registerSW({ immediate: true });
+startBoot();
 
 // Analytics anonim tanpa cookie (hanya kunjungan halaman). Mati jika token kosong.
 if (CF_ANALYTICS_TOKEN) {
